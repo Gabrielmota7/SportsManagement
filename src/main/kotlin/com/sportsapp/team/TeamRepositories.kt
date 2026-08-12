@@ -1,0 +1,41 @@
+package com.sportsapp.team
+
+import com.sportsapp.team.domain.*
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.time.Instant
+import java.util.UUID
+
+interface TeamRepository : JpaRepository<Team, UUID> {
+    fun findByIdAndDeletedAtIsNull(id: UUID): Team?
+    fun countByOwnerUserIdAndDeletedAtIsNull(ownerUserId: UUID): Long
+}
+
+interface TeamMemberRepository : JpaRepository<TeamMember, UUID> {
+    fun findByTeamIdAndUserId(teamId: UUID, userId: UUID): TeamMember?
+    fun findByTeamIdAndStatus(teamId: UUID, status: MembershipStatus): List<TeamMember>
+    fun countByTeamIdAndStatus(teamId: UUID, status: MembershipStatus): Long
+    fun existsByTeamIdAndJerseyNumberAndStatus(
+        teamId: UUID, jerseyNumber: Short, status: MembershipStatus,
+    ): Boolean
+}
+
+interface TeamInviteRepository : JpaRepository<TeamInvite, UUID> {
+
+    /**
+     * Trava a linha ate o fim da transacao. Sem isso, dois atletas clicando
+     * no mesmo link ao mesmo tempo estouram o max_uses (race condition classica).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from TeamInvite i where i.tokenHash = :hash")
+    fun findByTokenHashForUpdate(@Param("hash") hash: ByteArray): TeamInvite?
+
+    @Query("update TeamInvite i set i.revokedAt = :now where i.teamId = :teamId and i.revokedAt is null")
+    @org.springframework.data.jpa.repository.Modifying
+    fun revokeAllForTeam(@Param("teamId") teamId: UUID, @Param("now") now: Instant): Int
+}
+
+interface TeamInviteRedemptionRepository : JpaRepository<TeamInviteRedemption, RedemptionId>

@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: sportsapp-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sportsapp}
+    username: ${DB_USER:sportsapp}
+    password: ${DB_PASSWORD:sportsapp}
+  jpa:
+    hibernate:
+      ddl-auto: validate      # o schema e do Flyway, nunca do Hibernate
+    open-in-view: false       # evita N+1 silencioso na serializacao
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-stacktrace: never
+
+app:
+  google:
+    client-ids: ${GOOGLE_CLIENT_IDS:}   # separados por virgula: android, ios, web
+  jwt:
+    issuer: sportsapp
+    secret: ${JWT_SECRET:}              # >= 32 bytes. Falha no boot se vazio.
+    access-token-ttl: PT15M
+    refresh-token-ttl: P30D
+  rules:
+    minimum-age-years: 16
+    peer-vote-quorum: 4                 # media de colegas so aparece com 4+ votos
+    peer-avg-rounding: 0.5              # arredonda a media exibida; 0 desativa
+    weight-athlete: 1
+    weight-coach: 3
+    weight-referee: 1                   # arbitro opcional, peso baixo
+    free-plan-max-owned-teams: 1
+    chat-window-hours: 48
+    voting-window-hours: 72             # tempo pra votar apos o apito final; fecha sozinho
+    email-verification-ttl-hours: 24
+    password-reset-ttl-minutes: 30
+
+logging:
+  level:
+    org.hibernate.SQL: ${SQL_LOG:info}

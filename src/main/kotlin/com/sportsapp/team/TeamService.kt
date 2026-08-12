@@ -1,0 +1,142 @@
+package com.sportsapp.team
+
+import com.sportsapp.auth.UserRepository
+import com.sportsapp.auth.domain.ProfileVisibility
+import com.sportsapp.auth.domain.User
+import com.sportsapp.catalog.AgeCategoryRepository
+import com.sportsapp.catalog.SportRepository
+import com.sportsapp.common.AppProperties
+import com.sportsapp.common.Errors
+import com.sportsapp.team.domain.*
+import com.sportsapp.team.dto.*
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+@Service
+class TeamService(
+    private val teams: TeamRepository,
+    private val members: TeamMemberRepository,
+    private val users: UserRepository,
+    private val sports: SportRepository,
+    private val categories: AgeCategoryRepository,
+    private val props: AppProperties,
+) {
+
+    @Transactional
+    fun create(ownerId: UUID, req: CreateTeamRequest): TeamDto {
+        val owner = users.findById(ownerId).orElseThrow { Errors.notFound("Usuario") }
+
+        if (!owner.onboardingCompleted) {
+            throw Errors.forbidden("ONBOARDING_REQUIRED", "Complete seu cadastro antes de criar uma equipe.")
+        }
+        if (!owner.isCoach) {
+            throw Errors.forbidden(
+                "ROLE_REQUIRED", "Apenas tecnicos podem criar equipes.",
+                mapOf("requiredRole" to "COACH"),
+            )
+        }
+
+        val sport = sports.findByCodeAndIsActiveTrue(req.sportCode)
+            ?: throw Errors.unprocessable("UNKNOWN_SPORT", "Esporte invalido ou indisponivel.")
+
+        // Categorias de base estao inativas na tabela: a validacao e por dado,
+        // nao por if hardcoded. Reativar nao exige deploy.
+        categories.findByCodeAndIsActiveTrue(req.category)
+            ?: throw Errors.unprocessable(
+                "CATEGORY_UNAVAILABLE",
+                "Categoria indisponivel. A plataforma atende apenas atletas a partir de " +
+                    "${props.rules.minimumAgeYears} anos.",
+            )
+
+        val owned = teams.countByOwnerUserIdAndDeletedAtIsNull(ownerId)
+        if (owned >= props.rules.freePlanMaxOwnedTeams) {
+            throw Errors.conflict(
+                "PLAN_LIMIT_REACHED",
+                "Seu plano permite ${props.rules.freePlanMaxOwnedTeams} equipe(s) como tecnico principal.",
+                mapOf("currentCount" to owned, "limit" to props.rules.freePlanMaxOwnedTeams),
+            )
+        }
+
+        val team = teams.save(
+            Team(
+                name = req.name.trim(),
+                sportId = sport.id!!,
+                gender = req.gender,
+                category = req.category,
+                city = req.city?.trim(),
+                logoUrl = req.logoUrl,
+                ownerUserId = ownerId,
+            )
+        )
+
+        // Criador vira tecnico principal na mesma transacao.
+        members.save(
+            TeamMember(
+                teamId = team.id,
+                userId = ownerId,
+                role = TeamMemberRole.HEAD_COACH,
+                status = MembershipStatus.ACTIVE,
+            )
+        )
+
+        return toDto(team, sport.code)
+    }
+
+    @Transactional(readOnly = true)
+    fun detail(teamId: UUID, viewerId: UUID): TeamDetailDto {
+        val team = teams.findByIdAndDeletedAtIsNull(teamId) ?: throw Errors.notFound("Equipe")
+        val sportCode = sports.findById(team.sportId).map { it.code }.orElse("UNKNOWN")
+
+        val viewerMembership = members.findByTeamIdAndUserId(teamId, viewerId)
+            ?.takeIf { it.status == MembershipStatus.ACTIVE }
+        val viewerIsInsider = viewerMembership != null
+
+        val active = members.findByTeamIdAndStatus(teamId, MembershipStatus.ACTIVE)
+        val userById = users.findAllById(active.map { it.userId }).associateBy { it.id }
+
+        // A privacidade e aplicada AQUI, na montagem da resposta.
+        // Nunca na UI: outro cliente da API veria os dados escondidos.
+        val visible = active.filter { m ->
+            val u = userById[m.userId] ?: return@filter false
+            viewerIsInsider || u.profileVisibility == ProfileVisibility.PUBLIC
+        }
+
+        val staffViewer = viewerMembership?.isStaff == true
+
+        return TeamDetailDto(
+            team = toDto(team, sportCode),
+            headCoach = active.firstOrNull { it.role == TeamMemberRole.HEAD_COACH }
+                ?.let { toMemberDto(it, userById[it.userId]) },
+            // Contagem real: esconder membros nao pode falsear o tamanho do elenco.
+            memberCount = active.size.toLong(),
+            viewerRole = viewerMembership?.role,
+            members = visible.mapNotNull { m -> userById[m.userId]?.let { toMemberDto(m, it) } },
+            pendingCount = if (staffViewer)
+                members.countByTeamIdAndStatus(teamId, MembershipStatus.PENDING) else null,
+        )
+    }
+
+    fun requireStaff(teamId: UUID, userId: UUID): TeamMember {
+        val m = members.findByTeamIdAndUserId(teamId, userId)
+        if (m == null || m.status != MembershipStatus.ACTIVE || !m.isStaff) {
+            throw Errors.forbidden("NOT_TEAM_STAFF", "Apenas a comissao tecnica pode fazer isso.")
+        }
+        return m
+    }
+
+    private fun toDto(t: Team, sportCode: String) = TeamDto(
+        id = t.id, name = t.name, sportCode = sportCode, gender = t.gender,
+        category = t.category, city = t.city, logoUrl = t.logoUrl, createdAt = t.createdAt,
+    )
+
+    private fun toMemberDto(m: TeamMember, u: User?) = TeamMemberDto(
+        userId = m.userId,
+        displayName = u?.displayName ?: "Atleta",
+        photoUrl = u?.photoUrl,
+        role = m.role,
+        status = m.status,
+        jerseyNumber = m.jerseyNumber,
+        joinedAt = m.joinedAt,
+    )
+}

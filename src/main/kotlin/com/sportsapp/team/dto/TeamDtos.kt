@@ -1,0 +1,79 @@
+package com.sportsapp.team.dto
+
+import com.sportsapp.auth.domain.Gender
+import com.sportsapp.team.domain.MembershipStatus
+import com.sportsapp.team.domain.TeamMemberRole
+import jakarta.validation.constraints.*
+import java.time.Instant
+import java.util.UUID
+
+data class CreateTeamRequest(
+    @field:NotBlank @field:Size(min = 2, max = 60) val name: String,
+    @field:NotBlank val sportCode: String,
+    val gender: Gender = Gender.MIXED,
+    val category: String = "ADULT",
+    @field:Size(max = 80) val city: String? = null,
+    val logoUrl: String? = null,
+)
+
+data class TeamDto(
+    val id: UUID,
+    val name: String,
+    val sportCode: String,
+    val gender: Gender,
+    val category: String,
+    val city: String?,
+    val logoUrl: String?,
+    val createdAt: Instant,
+)
+
+data class TeamDetailDto(
+    val team: TeamDto,
+    val headCoach: TeamMemberDto?,
+    val memberCount: Long,
+    /** Papel de quem consulta. null = visitante sem vinculo. */
+    val viewerRole: TeamMemberRole?,
+    val members: List<TeamMemberDto>,
+    val pendingCount: Long?,
+)
+
+data class TeamMemberDto(
+    val userId: UUID,
+    val displayName: String,
+    val photoUrl: String?,
+    val role: TeamMemberRole,
+    val status: MembershipStatus,
+    val jerseyNumber: Short?,
+    val joinedAt: Instant,
+)
+
+data class CreateInviteRequest(
+    @field:Min(1) @field:Max(720) val expiresInHours: Long = 168,
+    @field:Min(1) val maxUses: Int? = null,
+    val requiresApproval: Boolean = true,
+    val revokePrevious: Boolean = true,
+)
+
+data class InviteDto(
+    val inviteId: UUID,
+    /** Token em claro. Retornado uma unica vez; o banco guarda apenas o hash. */
+    val url: String,
+    val deepLink: String,
+    val expiresAt: Instant,
+    val maxUses: Int?,
+    val requiresApproval: Boolean,
+)
+
+data class JoinTeamRequest(
+    @field:NotBlank val inviteToken: String,
+    @field:Min(0) @field:Max(99) val jerseyNumber: Short? = null,
+    val positionCode: String? = null,
+)
+
+data class JoinTeamResponse(
+    val membershipId: UUID,
+    val teamId: UUID,
+    val status: MembershipStatus,
+    val alreadyMember: Boolean,
+    val message: String,
+)
