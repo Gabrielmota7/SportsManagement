@@ -151,6 +151,32 @@ class MatchService(
         }
     }
 
+    /**
+     * Agenda unificada do usuario — uma consulta pra todos os times dele.
+     * Janela default cobre passado recente (partida a finalizar/votar) e futuro
+     * proximo; o client pode estreitar com from/to.
+     */
+    @Transactional(readOnly = true)
+    fun agendaFor(userId: UUID, from: Instant?, to: Instant?): List<MatchDto> {
+        val teamIds = teamService.activeTeamIdsOf(userId)
+        if (teamIds.isEmpty()) return emptyList()
+
+        val now = Instant.now()
+        val rows = matches.findAgendaForTeams(
+            teamIds = teamIds,
+            from = from ?: now.minus(Duration.ofDays(7)),
+            to = to ?: now.plus(Duration.ofDays(90)),
+        )
+
+        val allTeamIds = rows.flatMap { listOfNotNull(it.homeTeamId, it.awayTeamId) }.toSet()
+        val teamById = teams.findAllById(allTeamIds).associateBy { it.id }
+        val sportById = sports.findAllById(rows.map { it.sportId }.toSet()).associateBy { it.id }
+
+        return rows.map { m ->
+            toDto(m, teamById[m.homeTeamId], m.awayTeamId?.let { teamById[it] }, sportById[m.sportId]?.code ?: "UNKNOWN")
+        }
+    }
+
     @Transactional(readOnly = true)
     fun detail(matchId: UUID, viewerId: UUID): MatchDetailDto {
         val match = matches.findById(matchId).orElseThrow { Errors.notFound("Partida") }
@@ -158,7 +184,13 @@ class MatchService(
         val awayTeam = match.awayTeamId?.let { teams.findById(it).orElse(null) }
         val sportCode = sports.findById(match.sportId).map { it.code }.orElse("UNKNOWN")
 
-        val viewerIsInsider = actingTeamId(match, viewerId) != null
+        // Membro ativo de qualquer uma das duas equipes — nao apenas comissao.
+        // Usava actingTeamId (que exige isStaff), entao o proprio atleta escalado
+        // nao via a escalacao da partida dele. Mesmo criterio de insider ja usado
+        // por VotingService.ratingsForMatch e StatsService.statsForMatch.
+        val viewerIsInsider = listOfNotNull(match.homeTeamId, match.awayTeamId).any { teamId ->
+            members.findByTeamIdAndUserId(teamId, viewerId)?.status == MembershipStatus.ACTIVE
+        }
 
         val participantDtos = if (viewerIsInsider) {
             val rows = participants.findByMatchId(matchId)

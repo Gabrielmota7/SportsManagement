@@ -22,7 +22,22 @@ server:
   error:
     include-stacktrace: never
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health          # so health e publico; nao expor env/beans/heapdump
+  endpoint:
+    health:
+      probes:
+        enabled: true            # /actuator/health/readiness e /liveness
+      show-details: never        # nunca revelar detalhe de datasource pra fora
+
 app:
+  cors:
+    # Default cobre o dev server do Expo (Metro 8081 / web 19006).
+    # Em producao vem do ambiente, com a origem real do painel/web.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:19006}
   google:
     client-ids: ${GOOGLE_CLIENT_IDS:}   # separados por virgula: android, ios, web
   jwt:

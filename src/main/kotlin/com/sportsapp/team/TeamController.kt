@@ -10,26 +10,30 @@ import java.net.URI
 import java.util.UUID
 
 @RestController
-@RequestMapping("/api/v1/teams")
+@RequestMapping("/api/v1")
 class TeamController(
     private val teamService: TeamService,
     private val inviteService: InviteService,
 ) {
 
+    /** GET /api/v1/users/me/teams — aba "Meus times". Exclui time temporario de campeonato. */
+    @GetMapping("/users/me/teams")
+    fun myTeams(): List<MyTeamDto> = teamService.myTeams(CurrentUser.id())
+
     /** POST /api/v1/teams */
-    @PostMapping
+    @PostMapping("/teams")
     fun create(@Valid @RequestBody body: CreateTeamRequest): ResponseEntity<TeamDto> {
         val team = teamService.create(CurrentUser.id(), body)
         return ResponseEntity.created(URI.create("/api/v1/teams/${team.id}")).body(team)
     }
 
     /** GET /api/v1/teams/{teamId} — resposta varia conforme quem consulta. */
-    @GetMapping("/{teamId}")
+    @GetMapping("/teams/{teamId}")
     fun detail(@PathVariable teamId: UUID): TeamDetailDto =
         teamService.detail(teamId, CurrentUser.id())
 
     /** POST /api/v1/teams/{teamId}/invite-link */
-    @PostMapping("/{teamId}/invite-link")
+    @PostMapping("/teams/{teamId}/invite-link")
     @ResponseStatus(HttpStatus.CREATED)
     fun createInvite(
         @PathVariable teamId: UUID,
@@ -41,7 +45,7 @@ class TeamController(
      * O token vai no BODY, nunca na URL: URL entra em log de acesso,
      * em referer e no historico do navegador.
      */
-    @PostMapping("/{teamId}/join")
+    @PostMapping("/teams/{teamId}/join")
     fun join(
         @PathVariable teamId: UUID,
         @Valid @RequestBody body: JoinTeamRequest,
@@ -52,7 +56,7 @@ class TeamController(
     }
 
     /** GET /api/v1/teams/{teamId}/achievements — colocacoes em campeonatos do proprio app, so o sistema grava. */
-    @GetMapping("/{teamId}/achievements")
+    @GetMapping("/teams/{teamId}/achievements")
     fun achievements(@PathVariable teamId: UUID): List<TeamAchievementDto> =
         teamService.achievementsForTeam(teamId)
 }

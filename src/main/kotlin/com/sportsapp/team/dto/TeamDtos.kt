@@ -78,6 +78,13 @@ data class JoinTeamResponse(
     val message: String,
 )
 
+/** Item da aba "Meus times": o time + o meu papel nele, sem precisar de um GET por time. */
+data class MyTeamDto(
+    val team: TeamDto,
+    val role: TeamMemberRole,
+    val memberCount: Long,
+)
+
 data class TeamAchievementDto(
     val championshipId: UUID,
     val championshipName: String,

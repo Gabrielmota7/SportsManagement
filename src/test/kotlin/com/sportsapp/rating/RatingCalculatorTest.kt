@@ -34,6 +34,7 @@ class RatingCalculatorTest {
                     emailVerificationTtlHours = 24,
                     passwordResetTtlMinutes = 30,
                 ),
+                cors = AppProperties.Cors(allowedOrigins = emptyList()),
             )
         )
 

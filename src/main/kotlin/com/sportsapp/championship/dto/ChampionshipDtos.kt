@@ -150,6 +150,17 @@ data class GroupStandingsDto(
     val rows: List<StandingRowDto>,
 )
 
+/**
+ * Como o usuario se liga a esse campeonato. Decide o que a UI oferece —
+ * ADMIN ve sorteio/premiacao, TEAM_STAFF ve elenco, PLAYER so acompanha.
+ */
+enum class ChampionshipRelation { ADMIN, MODERATOR, TEAM_STAFF, PLAYER }
+
+data class MyChampionshipDto(
+    val championship: ChampionshipDto,
+    val relation: ChampionshipRelation,
+)
+
 data class CreateAwardRequest(
     @field:NotBlank @field:Size(max = 80) val title: String,
     /** Opcional — so pra contextualizar/filtrar; premio em si e sempre escolhido na mao. */

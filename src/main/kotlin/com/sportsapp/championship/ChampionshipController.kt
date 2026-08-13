@@ -24,6 +24,10 @@ class ChampionshipController(
         return ResponseEntity.created(URI.create("/api/v1/championships/${championship.id}")).body(championship)
     }
 
+    /** GET /api/v1/users/me/championships — aba "Meus campeonatos", com o papel do usuario em cada um. */
+    @GetMapping("/users/me/championships")
+    fun myChampionships(): List<MyChampionshipDto> = championshipService.myChampionships(CurrentUser.id())
+
     @GetMapping("/championships/{id}")
     fun detail(@PathVariable id: UUID): ChampionshipDetailDto = championshipService.detail(id)
 

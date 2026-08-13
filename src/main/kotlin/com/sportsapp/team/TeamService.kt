@@ -121,6 +121,36 @@ class TeamService(
         )
     }
 
+    /**
+     * Aba "Meus times". Exclui time temporario de campeonato: ele reusa a infra
+     * de time mas nao e um time de verdade do usuario (mesma logica que ja o
+     * exclui do limite do plano, ver TeamRepository.countBy...IsTemporaryFalse).
+     */
+    @Transactional(readOnly = true)
+    fun myTeams(userId: UUID): List<MyTeamDto> {
+        val memberships = members.findByUserIdAndStatus(userId, MembershipStatus.ACTIVE)
+        if (memberships.isEmpty()) return emptyList()
+
+        val teamById = teams.findAllById(memberships.map { it.teamId })
+            .filter { it.deletedAt == null && !it.isTemporary }
+            .associateBy { it.id }
+        val sportCodeById = sports.findAllById(teamById.values.map { it.sportId }.toSet()).associateBy { it.id }
+
+        return memberships.mapNotNull { m ->
+            val team = teamById[m.teamId] ?: return@mapNotNull null
+            MyTeamDto(
+                team = toDto(team, sportCodeById[team.sportId]?.code ?: "UNKNOWN"),
+                role = m.role,
+                memberCount = members.countByTeamIdAndStatus(team.id, MembershipStatus.ACTIVE),
+            )
+        }.sortedBy { it.team.name }
+    }
+
+    /** Times ativos do usuario, incluindo temporarios — base da agenda unificada de partidas. */
+    @Transactional(readOnly = true)
+    fun activeTeamIdsOf(userId: UUID): List<UUID> =
+        members.findByUserIdAndStatus(userId, MembershipStatus.ACTIVE).map { it.teamId }
+
     /** Publico — mesma visibilidade de ver o time. Nunca criada por usuario, so pelo sistema ao finalizar campeonato. */
     @Transactional(readOnly = true)
     fun achievementsForTeam(teamId: UUID): List<TeamAchievementDto> {

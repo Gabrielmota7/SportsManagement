@@ -3,10 +3,12 @@ package com.sportsapp.match
 import com.sportsapp.auth.CurrentUser
 import com.sportsapp.match.dto.*
 import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 import java.net.URI
+import java.time.Instant
 import java.util.UUID
 
 @RestController
@@ -27,6 +29,16 @@ class MatchController(private val matchService: MatchService) {
     @GetMapping("/teams/{teamId}/matches")
     fun listForTeam(@PathVariable teamId: UUID): List<MatchDto> =
         matchService.listForTeam(teamId)
+
+    /**
+     * GET /api/v1/users/me/matches?from=&to= — agenda unificada de todos os times
+     * do usuario. Sem isso a Home faria um GET por time e ordenaria no client.
+     */
+    @GetMapping("/users/me/matches")
+    fun myAgenda(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: Instant?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: Instant?,
+    ): List<MatchDto> = matchService.agendaFor(CurrentUser.id(), from, to)
 
     /** GET /api/v1/matches/{matchId} — escalacao so aparece para quem e da equipe. */
     @GetMapping("/matches/{matchId}")

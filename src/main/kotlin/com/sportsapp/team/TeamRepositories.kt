@@ -20,6 +20,9 @@ interface TeamMemberRepository : JpaRepository<TeamMember, UUID> {
     fun findByTeamIdAndUserId(teamId: UUID, userId: UUID): TeamMember?
     fun findByTeamIdAndStatus(teamId: UUID, status: MembershipStatus): List<TeamMember>
     fun countByTeamIdAndStatus(teamId: UUID, status: MembershipStatus): Long
+
+    /** Times de um usuario — base da aba "Meus times" e da agenda unificada. */
+    fun findByUserIdAndStatus(userId: UUID, status: MembershipStatus): List<TeamMember>
     fun existsByTeamIdAndJerseyNumberAndStatus(
         teamId: UUID, jerseyNumber: Short, status: MembershipStatus,
     ): Boolean

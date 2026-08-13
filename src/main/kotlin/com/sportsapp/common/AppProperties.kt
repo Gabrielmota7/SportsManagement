@@ -8,7 +8,17 @@ data class AppProperties(
     val google: Google,
     val jwt: Jwt,
     val rules: Rules,
+    val cors: Cors,
 ) {
+    /**
+     * App nativo nao passa por CORS — isso existe pro build web do Expo e pra
+     * qualquer painel futuro. Sem um CorsConfigurationSource, o `.cors { }` do
+     * SecurityConfig nao aplica regra nenhuma e o navegador bloqueia tudo.
+     */
+    data class Cors(
+        val allowedOrigins: List<String>,
+    )
+
     data class Google(
         /** Um client ID por plataforma (android, ios, web). Todos aceitos como audience. */
         val clientIds: List<String>,

@@ -108,6 +108,50 @@ class ChampionshipService(
         return toDto(championship, sport.code)
     }
 
+    /**
+     * Aba "Meus campeonatos". Un usuario se liga a um campeonato por tres
+     * caminhos independentes: comissao do campeonato, comissao de um time
+     * participante, ou atleta inscrito. Quando mais de um se aplica, vence o
+     * mais forte (ordem do enum) — e ele que decide o que a UI oferece.
+     */
+    @Transactional(readOnly = true)
+    fun myChampionships(userId: UUID): List<MyChampionshipDto> {
+        val relationOf = mutableMapOf<UUID, ChampionshipRelation>()
+        fun record(championshipId: UUID, relation: ChampionshipRelation) {
+            val current = relationOf[championshipId]
+            if (current == null || relation.ordinal < current.ordinal) relationOf[championshipId] = relation
+        }
+
+        rosterEntries.findByUserId(userId).forEach { record(it.championshipId, ChampionshipRelation.PLAYER) }
+
+        val myStaffTeamIds = members.findByUserIdAndStatus(userId, MembershipStatus.ACTIVE)
+            .filter { it.isStaff }
+            .map { it.teamId }
+        if (myStaffTeamIds.isNotEmpty()) {
+            teamEntries.findByTeamIdIn(myStaffTeamIds)
+                .forEach { record(it.championshipId, ChampionshipRelation.TEAM_STAFF) }
+        }
+
+        staff.findByUserId(userId).forEach {
+            record(
+                it.championshipId,
+                if (it.role == ChampionshipRole.ADMIN) ChampionshipRelation.ADMIN else ChampionshipRelation.MODERATOR,
+            )
+        }
+
+        if (relationOf.isEmpty()) return emptyList()
+
+        val rows = championships.findAllById(relationOf.keys).filter { it.deletedAt == null }
+        val sportCodeById = sports.findAllById(rows.map { it.sportId }.toSet()).associateBy { it.id }
+
+        return rows.map { c ->
+            MyChampionshipDto(
+                championship = toDto(c, sportCodeById[c.sportId]?.code ?: "UNKNOWN"),
+                relation = relationOf.getValue(c.id),
+            )
+        }.sortedByDescending { it.championship.createdAt }
+    }
+
     @Transactional(readOnly = true)
     fun detail(championshipId: UUID): ChampionshipDetailDto {
         val championship = loadChampionship(championshipId)

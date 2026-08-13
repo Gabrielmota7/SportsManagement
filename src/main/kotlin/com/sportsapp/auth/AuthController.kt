@@ -72,6 +72,10 @@ class AuthController(private val authService: AuthService) {
     fun onboarding(@Valid @RequestBody body: OnboardingRequest): UserProfileDto =
         authService.completeOnboarding(CurrentUser.id(), body)
 
+    /** GET /api/v1/users/me — perfil do usuario autenticado. Primeira chamada do app ao abrir. */
+    @GetMapping("/users/me")
+    fun me(): UserProfileDto = authService.me(CurrentUser.id())
+
     /** PUT /api/v1/users/me/nickname — so pode ser chamado uma vez, ver AuthService.setNickname. */
     @PutMapping("/users/me/nickname")
     fun setNickname(@Valid @RequestBody body: SetNicknameRequest): UserProfileDto =

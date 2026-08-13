@@ -33,6 +33,10 @@ o schema é do Flyway, nunca do ORM.
 | POST | `/api/v1/auth/password-reset/confirm` | — | Troca a senha e revoga sessões antigas |
 | POST | `/api/v1/auth/email/verify` | — | Consome o token, marca `email_verified_at` |
 | POST | `/api/v1/users/me/email/resend-verification` | Bearer | Reenvia; `409` se já verificado |
+| GET | `/api/v1/users/me` | Bearer | Perfil do autenticado. Primeira chamada do app ao abrir |
+| GET | `/api/v1/users/me/teams` | Bearer | Aba "Meus times". Exclui time temporário de campeonato |
+| GET | `/api/v1/users/me/championships` | Bearer | Aba "Meus campeonatos", com `relation` (papel) em cada |
+| GET | `/api/v1/users/me/matches?from=&to=` | Bearer | Agenda unificada de todos os times. Ordem ascendente |
 | POST | `/api/v1/users/me/onboarding` | Bearer | Papel + data de nascimento (gate de 16 anos) |
 | PUT | `/api/v1/users/me/nickname` | Bearer | Só pode ser definido uma vez — `409` se já tem |
 | GET | `/api/v1/users/search?q=...` | Bearer | Substring case-insensitive em apelido/nome, só `PUBLIC` |
@@ -79,6 +83,52 @@ o schema é do Flyway, nunca do ORM.
 | GET | `/api/v1/users/{id}/profile` | Bearer | Nota média, estatísticas de carreira, prêmios e conquistas |
 
 ## Decisões que valem conhecer antes de mexer
+
+**As rotas `/users/me/*` existem porque o app não conseguia renderizar a
+primeira tela.** Até a fatia anterior tudo era busca por id: não havia como
+listar meus times, meus campeonatos nem minha agenda, e o próprio usuário
+só era conhecido como efeito colateral de `/auth/refresh`. São os campos de
+`GET /users/me` (`isCoach`, `onboardingCompleted`, `nickname`) que decidem
+qual tela mostrar ao abrir com sessão válida.
+
+**Time temporário de campeonato não aparece em "Meus times".** Ele reusa a
+infra de time mas não é um time do usuário — mesma razão pela qual já não
+conta no limite do plano (`countBy...IsTemporaryFalse`). Já a **agenda**
+inclui os temporários: se você joga/dirige por um deles, a partida é sua.
+
+**Um usuário se liga a um campeonato por três caminhos independentes** —
+comissão do campeonato, comissão de um time participante, ou atleta
+inscrito. `GET /users/me/championships` devolve `relation` com o mais forte
+deles (`ADMIN > MODERATOR > TEAM_STAFF > PLAYER`); é esse campo que decide
+o que a UI oferece, em vez de deixar o usuário descobrir por `403`.
+
+**Escalação é visível pra qualquer membro ativo, não só pra comissão.**
+`MatchService.detail` decidia isso com `actingTeamId()`, que exige
+`isStaff` — na prática o próprio atleta escalado recebia
+`participants: null` na partida dele. Pior: `VotingService.ratingsForMatch`
+e `StatsService.statsForMatch` já usavam "membro ativo" como critério, então
+eram três checagens equivalentes com duas semânticas. Agora as três usam
+membership ativa.
+
+**CORS precisa de bean, não só de `.cors { }`.** Sem um
+`CorsConfigurationSource` o `.cors { }` do `SecurityConfig` não aplica regra
+nenhuma e o navegador bloqueia tudo. Origens vêm de `app.cors.allowed-origins`
+(`CORS_ALLOWED_ORIGINS` no ambiente). `allowCredentials = false` de propósito:
+a sessão anda em Bearer no header, não em cookie — se um dia o refresh virar
+cookie, isso muda e o CSRF volta a ser obrigatório.
+
+**`/actuator/health` era 404.** O `SecurityConfig` liberava a rota desde a V1
+mas o `spring-boot-starter-actuator` nunca esteve no classpath. Agora está,
+com `probes.enabled` (readiness/liveness pro orquestrador), `show-details:
+never` e só `health` exposto — `env`/`beans`/`heapdump` continuam exigindo
+autenticação.
+
+**Armadilha conhecida do refresh, pro cliente.** `AuthService.refresh` revoga
+**todas** as sessões quando um refresh token já rotacionado é reapresentado
+(`REFRESH_TOKEN_REUSED`) — proteção correta contra roubo. Mas o access token
+dura 15 min e é normal várias requests expirarem juntas. Qualquer cliente
+precisa de **refresh single-flight** (mutex + fila): sem isso, dois refreshes
+paralelos deslogam o usuário de todos os dispositivos.
 
 **CPF não existe no sistema.** Identidade é o `sub` do Google. Se alguém pedir para
 "só adicionar o campo", leia a avaliação técnica primeiro — hash de CPF é reversível
@@ -392,6 +442,21 @@ pra premiar qualquer `userId` em qualquer campeonato, mesmo sem relação
 nenhuma.
 
 ## Próximas fatias
+
+> **Foco atual: app mobile (React Native + Expo).** Esta fatia entregou a
+> Fase 0 do plano de front-end — os endpoints `/users/me/*` sem os quais a
+> Home não existia, o fix da escalação, CORS e health check. As próximas
+> fases são do lado do app (esqueleto + auth, vertical time/atleta, vertical
+> campeonato) e não geram fatia de backend, exceto o que estiver listado
+> abaixo como P1/P2 do plano.
+
+Ainda pendentes do plano de front-end (P1/P2, nenhum bloqueante):
+paginação nas listas de partidas/leaderboard, filtrar leaderboard vazio no
+servidor, N+1 em `ProfileService.achievementsFor`, upload de imagem
+(protótipo usa avatar por iniciais), rate limit em `/auth/*`,
+`X-Request-Id` correlacionando log e resposta, e `TOKEN_EXPIRED` distinto
+de `UNAUTHENTICATED` (hoje o cliente não sabe se deve tentar refresh ou
+deslogar).
 
 1. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
    Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o

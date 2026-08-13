@@ -169,6 +169,17 @@ class AuthService(
         return UserProfileDto.from(user)
     }
 
+    /**
+     * Quem sou eu. Sem isso o app so descobre o proprio usuario como efeito
+     * colateral de /auth/refresh — e sao esses campos (isCoach, onboardingCompleted,
+     * nickname) que decidem qual tela mostrar ao abrir com sessao valida.
+     */
+    @Transactional(readOnly = true)
+    fun me(userId: UUID): UserProfileDto {
+        val user = users.findById(userId).orElseThrow { Errors.notFound("Usuario") }
+        return UserProfileDto.from(user)
+    }
+
     /** So pode ser definido uma vez — trocar mais de uma vez fica pra uma fatia futura (plano pago). */
     @Transactional
     fun setNickname(userId: UUID, raw: String): UserProfileDto {

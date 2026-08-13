@@ -15,6 +15,9 @@ interface ChampionshipStaffRepository : JpaRepository<ChampionshipStaff, UUID> {
     fun findByChampionshipIdAndUserId(championshipId: UUID, userId: UUID): ChampionshipStaff?
     fun findByChampionshipId(championshipId: UUID): List<ChampionshipStaff>
     fun countByChampionshipId(championshipId: UUID): Long
+
+    /** Campeonatos que eu administro/modero. */
+    fun findByUserId(userId: UUID): List<ChampionshipStaff>
 }
 
 interface ChampionshipTeamEntryRepository : JpaRepository<ChampionshipTeamEntry, UUID> {
@@ -26,6 +29,9 @@ interface ChampionshipTeamEntryRepository : JpaRepository<ChampionshipTeamEntry,
 
     /** So preenchido apos o sorteio de um campeonato GROUP_KNOCKOUT. */
     fun findByChampionshipIdAndGroupIndex(championshipId: UUID, groupIndex: Short): List<ChampionshipTeamEntry>
+
+    /** Campeonatos onde algum dos meus times entrou — alimenta a aba "Meus campeonatos". */
+    fun findByTeamIdIn(teamIds: Collection<UUID>): List<ChampionshipTeamEntry>
 }
 
 interface ChampionshipRosterEntryRepository : JpaRepository<ChampionshipRosterEntry, UUID> {

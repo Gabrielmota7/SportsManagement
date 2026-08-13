@@ -5,11 +5,29 @@ import com.sportsapp.match.domain.MatchParticipant
 import com.sportsapp.match.domain.MatchStatus
 import com.sportsapp.match.domain.VotingStatus
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import java.time.Instant
 import java.util.UUID
 
 interface MatchRepository : JpaRepository<Match, UUID> {
     fun findByHomeTeamIdOrAwayTeamIdOrderByScheduledAtDesc(homeTeamId: UUID, awayTeamId: UUID): List<Match>
+
+    /**
+     * Agenda unificada do usuario: uma consulta so pra todos os times dele.
+     * Sem isso o app faria fan-out N+1 (um GET por time) e ordenaria no client.
+     * Ordem ascendente de proposito — agenda mostra o que vem primeiro.
+     * `from`/`to` chegam sempre preenchidos (o service resolve o default).
+     */
+    @Query(
+        "select m from Match m where (m.homeTeamId in :teamIds or m.awayTeamId in :teamIds) " +
+            "and m.scheduledAt >= :from and m.scheduledAt <= :to order by m.scheduledAt asc"
+    )
+    fun findAgendaForTeams(
+        @Param("teamIds") teamIds: Collection<UUID>,
+        @Param("from") from: Instant,
+        @Param("to") to: Instant,
+    ): List<Match>
     fun findByChampionshipIdOrderByScheduledAtDesc(championshipId: UUID): List<Match>
 
     /** Guarda contra sorteio duplicado: se ja existe qualquer partida, nao sorteia de novo. */
