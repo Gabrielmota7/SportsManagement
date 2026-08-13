@@ -16,4 +16,8 @@ interface PerformanceVoteRepository : JpaRepository<PerformanceVote, UUID> {
 interface MatchRatingSummaryRepository : JpaRepository<MatchRatingSummary, MatchRatingSummaryId> {
     @Query("select s from MatchRatingSummary s where s.id.matchId = :matchId")
     fun findByMatchId(@Param("matchId") matchId: UUID): List<MatchRatingSummary>
+
+    /** Media de carreira — so entre partidas com quorum atingido (weightedAvg != null). Usado no perfil publico. */
+    @Query("select avg(s.weightedAvg) from MatchRatingSummary s where s.id.userId = :userId and s.weightedAvg is not null")
+    fun careerAverageForUser(@Param("userId") userId: UUID): java.math.BigDecimal?
 }

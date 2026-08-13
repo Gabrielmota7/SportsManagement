@@ -258,6 +258,15 @@ class ChampionshipDrawService(
             }
             roundSize /= 2
         }
+        // Disputa de 3o lugar opcional: uma entrada extra no round da final (position=1,
+        // ja que a final e sempre position=0), so faz sentido se houver semifinal de verdade.
+        // Sem essa entrada, advance() nunca acha nada em (totalRounds, 1) e o resto do
+        // mecanismo vira no-op sozinho — nao precisa checar thirdPlaceMatch em mais lugar nenhum.
+        if (championship.thirdPlaceMatch && totalRounds >= 2) {
+            bracketEntries.save(
+                ChampionshipBracketEntry(championshipId = championship.id, round = totalRounds.toShort(), position = 1)
+            )
+        }
 
         var created = 0
         for (i in 0 until bracketSize / 2) {
@@ -286,7 +295,9 @@ class ChampionshipDrawService(
                 bracketEntries.save(entry)
                 val advancingTeam = home ?: away
                 if (advancingTeam != null) {
-                    advance(championship.id, 1, i.toShort(), advancingTeam)
+                    // Bye no round 1: nao existe "perdedor" de verdade, entao ninguem cai na
+                    // disputa de 3o lugar por essa via.
+                    advance(championship.id, 1, i.toShort(), advancingTeam, loserTeamId = null)
                 }
             }
         }
@@ -309,23 +320,40 @@ class ChampionshipDrawService(
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun advanceFromMatch(championshipId: UUID, matchId: UUID, winnerTeamId: UUID) {
         val entry = bracketEntries.findByMatchId(matchId) ?: return // nao e partida de chaveamento (ex: liga/grupo)
-        advance(championshipId, entry.round, entry.position, winnerTeamId)
+        val loserTeamId = listOfNotNull(entry.homeTeamId, entry.awayTeamId).firstOrNull { it != winnerTeamId }
+        advance(championshipId, entry.round, entry.position, winnerTeamId, loserTeamId)
     }
 
-    private fun advance(championshipId: UUID, fromRound: Short, fromPosition: Short, winnerTeamId: UUID) {
+    /**
+     * Avanca o vencedor pra proxima rodada como sempre. Se essa transicao for a de
+     * semifinal->final (unico lugar onde uma entrada extra em position=1 pode existir —
+     * ver buildBracket), o perdedor cai na disputa de 3o lugar, com a mesma regra de
+     * posicao par/impar do vencedor.
+     */
+    private fun advance(championshipId: UUID, fromRound: Short, fromPosition: Short, winnerTeamId: UUID, loserTeamId: UUID?) {
         val toRound = (fromRound + 1).toShort()
         val toPosition = (fromPosition / 2).toShort()
         // Sem entrada de destino = fromRound era a final, chaveamento acabou.
         val entry = bracketEntries.findByChampionshipIdAndRoundAndPosition(championshipId, toRound, toPosition) ?: return
-
         if (fromPosition % 2 == 0) entry.homeTeamId = winnerTeamId else entry.awayTeamId = winnerTeamId
+        fillEntryIfReady(championshipId, entry, toRound)
 
-        if (entry.homeTeamId != null && entry.awayTeamId != null) {
+        if (loserTeamId != null) {
+            val thirdPlaceEntry = bracketEntries.findByChampionshipIdAndRoundAndPosition(championshipId, toRound, 1)
+            if (thirdPlaceEntry != null) {
+                if (fromPosition % 2 == 0) thirdPlaceEntry.homeTeamId = loserTeamId else thirdPlaceEntry.awayTeamId = loserTeamId
+                fillEntryIfReady(championshipId, thirdPlaceEntry, toRound)
+            }
+        }
+    }
+
+    private fun fillEntryIfReady(championshipId: UUID, entry: ChampionshipBracketEntry, round: Short) {
+        if (entry.homeTeamId != null && entry.awayTeamId != null && entry.matchId == null) {
             val championship = championships.findById(championshipId).orElseThrow { Errors.notFound("Campeonato") }
             val startDate = championship.drawStartDate ?: Instant.now()
             val interval = (championship.roundIntervalDays ?: 7).toLong()
             val roundOffsetBase = (championship.knockoutRoundOffset ?: 0).toLong()
-            val scheduledAt = startDate.plus(Duration.ofDays((roundOffsetBase + toRound - 1) * interval))
+            val scheduledAt = startDate.plus(Duration.ofDays((roundOffsetBase + round - 1) * interval))
 
             val match = matchService.createChampionshipMatch(
                 championshipId = championshipId,
@@ -335,7 +363,7 @@ class ChampionshipDrawService(
                 actorId = championship.createdBy,
                 scheduledAt = scheduledAt,
                 location = null,
-                round = toRound,
+                round = round,
                 requiresWinner = true,
             )
             entry.matchId = match.id
@@ -391,7 +419,7 @@ class ChampionshipDrawService(
         val rankedTeamIds = groupIndexes
             .flatMap { g -> standingsInternal(championship.id, g).take(qualifiersPerGroup) }
             .sortedWith(
-                compareByDescending<StandingRow> { it.points }
+                compareByDescending<StandingsCalculator.Row> { it.points }
                     .thenByDescending { it.goalDiff }
                     .thenByDescending { it.goalsFor }
                     .thenBy { it.drawOrder }
@@ -416,11 +444,13 @@ class ChampionshipDrawService(
         }
         val groupIndexes = teamEntries.findByChampionshipId(championshipId).mapNotNull { it.groupIndex }.distinct().sorted()
         return groupIndexes.map { g ->
+            val rows = standingsInternal(championshipId, g)
+            val teamById = teams.findAllById(rows.map { it.teamId }).associateBy { it.id }
             GroupStandingsDto(
                 groupIndex = g,
-                rows = standingsInternal(championshipId, g).map {
+                rows = rows.map {
                     StandingRowDto(
-                        teamId = it.teamId, teamName = it.teamName,
+                        teamId = it.teamId, teamName = teamById[it.teamId]?.name ?: "Equipe",
                         played = it.played, won = it.won, drawn = it.drawn, lost = it.lost,
                         goalsFor = it.goalsFor, goalsAgainst = it.goalsAgainst, goalDiff = it.goalDiff,
                         points = it.points,
@@ -430,69 +460,10 @@ class ChampionshipDrawService(
         }
     }
 
-    private class StatsAccumulator {
-        var played = 0
-        var won = 0
-        var drawn = 0
-        var lost = 0
-        var goalsFor = 0
-        var goalsAgainst = 0
-    }
-
-    private data class StandingRow(
-        val teamId: UUID,
-        val teamName: String,
-        val played: Int,
-        val won: Int,
-        val drawn: Int,
-        val lost: Int,
-        val goalsFor: Int,
-        val goalsAgainst: Int,
-        val points: Int,
-        val drawOrder: Int,
-    ) {
-        val goalDiff get() = goalsFor - goalsAgainst
-    }
-
-    /** Pontos: vitoria=3, empate=1, derrota=0. Desempate: saldo > gols marcados > ordem do sorteio. */
-    private fun standingsInternal(championshipId: UUID, groupIndex: Short): List<StandingRow> {
+    private fun standingsInternal(championshipId: UUID, groupIndex: Short): List<StandingsCalculator.Row> {
         val groupTeamEntries = teamEntries.findByChampionshipIdAndGroupIndex(championshipId, groupIndex)
-        val teamById = teams.findAllById(groupTeamEntries.map { it.teamId }).associateBy { it.id }
         val finished = matches.findByChampionshipIdAndGroupIndexAndStatus(championshipId, groupIndex, MatchStatus.FINISHED)
-
-        val stats = groupTeamEntries.associate { it.teamId to StatsAccumulator() }
-        finished.forEach { m ->
-            val awayId = m.awayTeamId ?: return@forEach
-            val homeStats = stats[m.homeTeamId] ?: return@forEach
-            val awayStats = stats[awayId] ?: return@forEach
-            val hs = (m.homeScore ?: 0).toInt()
-            val aws = (m.awayScore ?: 0).toInt()
-
-            homeStats.played++; homeStats.goalsFor += hs; homeStats.goalsAgainst += aws
-            awayStats.played++; awayStats.goalsFor += aws; awayStats.goalsAgainst += hs
-            when {
-                hs > aws -> { homeStats.won++; awayStats.lost++ }
-                hs < aws -> { awayStats.won++; homeStats.lost++ }
-                else -> { homeStats.drawn++; awayStats.drawn++ }
-            }
-        }
-
-        return groupTeamEntries.map { e ->
-            val s = stats[e.teamId]!!
-            StandingRow(
-                teamId = e.teamId,
-                teamName = teamById[e.teamId]?.name ?: "Equipe",
-                played = s.played, won = s.won, drawn = s.drawn, lost = s.lost,
-                goalsFor = s.goalsFor, goalsAgainst = s.goalsAgainst,
-                points = s.won * 3 + s.drawn,
-                drawOrder = e.drawOrder?.toInt() ?: 0,
-            )
-        }.sortedWith(
-            compareByDescending<StandingRow> { it.points }
-                .thenByDescending { it.goalDiff }
-                .thenByDescending { it.goalsFor }
-                .thenBy { it.drawOrder }
-        )
+        return StandingsCalculator.compute(groupTeamEntries, finished)
     }
 
     @Transactional(readOnly = true)

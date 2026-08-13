@@ -98,3 +98,18 @@ class TeamInviteRedemption(
     @EmbeddedId var id: RedemptionId = RedemptionId(),
     @Column(name = "redeemed_at", nullable = false) var redeemedAt: Instant = Instant.now(),
 )
+
+/**
+ * Colocacao final de um time num campeonato — SO gravada pelo sistema quando
+ * o campeonato termina (ChampionshipService.computeAchievements), nunca por
+ * usuario. E a "conquista" da aba do time.
+ */
+@Entity
+@Table(name = "team_achievements")
+class TeamAchievement(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(name = "team_id", nullable = false) var teamId: UUID = UUID.randomUUID(),
+    @Column(nullable = false) var placement: Short = 1,
+    @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
+)

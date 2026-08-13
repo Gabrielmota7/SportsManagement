@@ -33,6 +33,9 @@ interface ChampionshipRosterEntryRepository : JpaRepository<ChampionshipRosterEn
     fun findByChampionshipId(championshipId: UUID): List<ChampionshipRosterEntry>
     fun existsByChampionshipIdAndTeamIdAndUserId(championshipId: UUID, teamId: UUID, userId: UUID): Boolean
 
+    /** Usado pelo perfil publico do atleta pra achar em quais campeonatos/times ele jogou. */
+    fun findByUserId(userId: UUID): List<ChampionshipRosterEntry>
+
     @Modifying
     @Query("delete from ChampionshipRosterEntry r where r.championshipId = :championshipId and r.teamId = :teamId")
     fun deleteByChampionshipIdAndTeamId(
@@ -46,4 +49,9 @@ interface ChampionshipBracketEntryRepository : JpaRepository<ChampionshipBracket
     fun findByChampionshipIdOrderByRoundAscPositionAsc(championshipId: UUID): List<ChampionshipBracketEntry>
     fun findByMatchId(matchId: UUID): ChampionshipBracketEntry?
     fun existsByChampionshipId(championshipId: UUID): Boolean
+}
+
+interface ChampionshipAwardRepository : JpaRepository<ChampionshipAward, UUID> {
+    fun findByChampionshipIdOrderByCreatedAtDesc(championshipId: UUID): List<ChampionshipAward>
+    fun findByWinnerUserId(winnerUserId: UUID): List<ChampionshipAward>
 }

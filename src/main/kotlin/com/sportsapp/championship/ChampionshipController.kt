@@ -125,4 +125,15 @@ class ChampionshipController(
     /** GET /api/v1/championships/{id}/standings — so campeonato GROUP_KNOCKOUT */
     @GetMapping("/championships/{id}/standings")
     fun standings(@PathVariable id: UUID): List<GroupStandingsDto> = drawService.groupStandings(id)
+
+    /** POST /api/v1/championships/{id}/awards — so depois de FINISHED, so comissao */
+    @PostMapping("/championships/{id}/awards")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun createAward(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: CreateAwardRequest,
+    ): ChampionshipAwardDto = championshipService.createAward(id, CurrentUser.id(), body)
+
+    @GetMapping("/championships/{id}/awards")
+    fun listAwards(@PathVariable id: UUID): List<ChampionshipAwardDto> = championshipService.listAwards(id)
 }

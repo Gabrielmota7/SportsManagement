@@ -41,3 +41,8 @@ interface TeamInviteRepository : JpaRepository<TeamInvite, UUID> {
 }
 
 interface TeamInviteRedemptionRepository : JpaRepository<TeamInviteRedemption, RedemptionId>
+
+interface TeamAchievementRepository : JpaRepository<TeamAchievement, UUID> {
+    fun findByTeamIdOrderByPlacementAsc(teamId: UUID): List<TeamAchievement>
+    fun findByChampionshipIdAndTeamId(championshipId: UUID, teamId: UUID): TeamAchievement?
+}

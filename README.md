@@ -69,6 +69,14 @@ o schema é do Flyway, nunca do ORM.
 | DELETE | `/api/v1/users/me/devices?fcmToken=...` | Bearer | Desregistra — token na query, não no path |
 | GET | `/api/v1/users/me/notification-preferences` | Bearer | Todos os tipos; sem linha no banco = habilitado |
 | PUT | `/api/v1/users/me/notification-preferences/{type}` | Bearer | Liga/desliga um tipo de notificação |
+| GET | `/api/v1/sports/{sportCode}/stat-definitions` | Bearer | Estatísticas disponíveis pra esse esporte |
+| PUT | `/api/v1/matches/{id}/stats` | Bearer | Só partida `FINISHED`, só comissão de uma das equipes |
+| GET | `/api/v1/matches/{id}/stats` | Bearer | Só quem é membro de uma das equipes |
+| GET | `/api/v1/championships/{id}/leaderboards` | Bearer | Ranking por estatística rankeável do esporte |
+| POST | `/api/v1/championships/{id}/awards` | Bearer | Só depois de `FINISHED`, só comissão |
+| GET | `/api/v1/championships/{id}/awards` | Bearer | Público (mesmo nível de ver o campeonato) |
+| GET | `/api/v1/teams/{id}/achievements` | Bearer | Colocação em campeonato do próprio app — só o sistema grava |
+| GET | `/api/v1/users/{id}/profile` | Bearer | Nota média, estatísticas de carreira, prêmios e conquistas |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -340,16 +348,52 @@ Substring case-insensitive em apelido **e** nome de exibição, com `%`/`_`
 escapados antes de bindar no `LIKE` (senão vira wildcard sem o usuário
 querer). Sem paginação de verdade — limite fixo de 20 resultados.
 
+**Estatísticas novas pesquisadas** (V10): futebol ganhou `SAVES`/`GOALS_CONCEDED`
+(faltava tudo de goleiro); vôlei ganhou `KILLS`/`DIGS`/`ASSISTS` (mais
+centrais que só "pontos" — qualquer planilha de vôlei quebra por
+fundamento). `match_player_stats` ganhou `team_id` (tabela nunca tinha
+linha nenhuma até essa fatia, então `NOT NULL` direto sem backfill) —
+evita ter que redescobrir o time via `match_participants` toda vez que
+monta um ranking.
+
+**`StatsService`/`ProfileService` leem repositório de outro módulo direto,
+não o Service** — mesma exceção deliberada já usada pelo `NotificationService`:
+`StatsService` seria o análogo do `VotingService` (injeta `MatchRepository`/
+`MatchParticipantRepository`/`TeamMemberRepository` direto, sem depender
+do `MatchService`); `ProfileService` é puro ponto de agregação (lê de
+`auth`, `voting`, `stats`, `championship` e `team` ao mesmo tempo), sem
+ator autorizado por trás pra justificar passar pelo Service de cada um.
+
+**`StandingsCalculator` é um objeto puro, sem Spring** — criado porque
+`ChampionshipService` (agora calcula colocação final da liga pro
+`finish()`) não pode injetar `ChampionshipDrawService` de volta pra
+reusar o cálculo de tabela: `ChampionshipDrawService` já injeta
+`ChampionshipService` (pro `requireStaff`), então a dependência inversa
+seria circular. Um objeto sem dependência nenhuma resolve sem mexer em
+quem depende de quem.
+
+**Disputa de 3º lugar (`thirdPlaceMatch`, escolhida na criação do
+campeonato) reusa a mesma peça do chaveamento** — uma
+`ChampionshipBracketEntry` extra em `(round = totalRounds, position = 1)`,
+ao lado da final (`position = 0`). Se a comissão não ligou a opção, essa
+entrada nunca existe e o resto do mecanismo (`advance()` tentando achar
+`(toRound, 1)`) vira no-op sozinho — não tem `if (thirdPlaceMatch)`
+espalhado pelo código. Sem a opção ligada, os dois perdedores de
+semifinal dividem o 3º lugar (mesmo em `team_achievements`), como já
+era antes dessa fatia.
+
+**Conquista de time (`team_achievements`) e prêmio (`championship_awards`)
+nunca são criados por usuário** — a primeira é calculada sozinha em
+`ChampionshipService.finish()` (best-effort: se a final não foi jogada
+ainda, só não grava nada, o `finish()` não falha por causa disso); a
+segunda exige `championship.status == FINISHED` e que o vencedor esteja
+de fato inscrito no elenco daquele time nesse campeonato — sem isso, dá
+pra premiar qualquer `userId` em qualquer campeonato, mesmo sem relação
+nenhuma.
+
 ## Próximas fatias
 
-1. **Estatísticas por jogador e destaques** (`match_player_stats` +
-   `stat_definitions`, schema já pensado pra isso: `aggregation`,
-   `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
-   menos vazado no futebol; pontuador, aces, % de recepção no vôlei.
-   MVP cobre futebol e vôlei, depois vôlei de praia. Esportes de dupla (beach
-   tennis, futevôlei) entram depois do MVP e têm regra própria — ver detalhe
-   abaixo.
-2. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
+1. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
    Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o
    nome da dupla (`Arena Goiás: Zé e Luís`, ou só o nome da dupla). Convite
    pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
@@ -357,16 +401,21 @@ querer). Sem paginação de verdade — limite fixo de 20 resultados.
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
    outro atleta pra formar dupla com ele — o apelido funciona como
    identificador pra mandar esse convite.
-3. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
+2. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
    classifica dos grupos — comum em campeonato amador de vôlei/futebol.
    Terreno já preparado (`GROUP_KNOCKOUT` exige tamanho de grupo par, então
    sempre dá pra dividir metade/metade), mas o desenho do fluxo em si ainda
    não foi feito.
-4. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+3. **Convite direto de time pro atleta**, com limite de 3 times por atleta
+   — mais times fica pra um upgrade pago futuro. Mencionado pelo usuário
+   como parte da tese de negócio: estatística/histórico de carreira (já
+   entregue nesta fatia) é o que dá valor pro atleta amador acumular
+   trajeto num único app, e o convite direto é o que traz esse atleta pra
+   dentro contando com esse histórico.
 
-Próxima migration livre é V10 (V3 login manual, V4 fix de `email`, V5
+Próxima migration livre é V11 (V3 login manual, V4 fix de `email`, V5
 campeonatos, V6 partida de campeonato, V7 sorteio liga/mata-mata, V8
-sorteio grupos + mata-mata, V9 apelido).
+sorteio grupos + mata-mata, V9 apelido, V10 estatísticas/prêmios/conquistas).
 
 ## Front-End Future Implementations
 

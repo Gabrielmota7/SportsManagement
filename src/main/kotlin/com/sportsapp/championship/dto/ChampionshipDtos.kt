@@ -20,6 +20,8 @@ data class CreateChampionshipRequest(
     val doubleRoundRobin: Boolean = false,
     /** So faz sentido com format = GROUP_KNOCKOUT. */
     val autoStartKnockoutPhase: Boolean = true,
+    /** So faz sentido com format = KNOCKOUT ou GROUP_KNOCKOUT. */
+    val thirdPlaceMatch: Boolean = false,
 )
 
 data class ChampionshipDto(
@@ -32,6 +34,7 @@ data class ChampionshipDto(
     val format: ChampionshipFormat,
     val doubleRoundRobin: Boolean,
     val autoStartKnockoutPhase: Boolean,
+    val thirdPlaceMatch: Boolean,
     val status: ChampionshipStatus,
     val createdAt: Instant,
 )
@@ -145,4 +148,23 @@ data class StandingRowDto(
 data class GroupStandingsDto(
     val groupIndex: Short,
     val rows: List<StandingRowDto>,
+)
+
+data class CreateAwardRequest(
+    @field:NotBlank @field:Size(max = 80) val title: String,
+    /** Opcional — so pra contextualizar/filtrar; premio em si e sempre escolhido na mao. */
+    val statCode: String? = null,
+    @field:NotNull val winnerUserId: UUID,
+    @field:NotNull val winnerTeamId: UUID,
+)
+
+data class ChampionshipAwardDto(
+    val id: UUID,
+    val title: String,
+    val statCode: String?,
+    val winnerUserId: UUID,
+    val winnerDisplayName: String,
+    val winnerTeamId: UUID,
+    val winnerTeamName: String,
+    val createdAt: Instant,
 )

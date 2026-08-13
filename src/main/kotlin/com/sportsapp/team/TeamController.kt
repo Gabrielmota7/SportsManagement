@@ -50,4 +50,9 @@ class TeamController(
         val status = if (result.alreadyMember) HttpStatus.OK else HttpStatus.CREATED
         return ResponseEntity.status(status).body(result)
     }
+
+    /** GET /api/v1/teams/{teamId}/achievements — colocacoes em campeonatos do proprio app, so o sistema grava. */
+    @GetMapping("/{teamId}/achievements")
+    fun achievements(@PathVariable teamId: UUID): List<TeamAchievementDto> =
+        teamService.achievementsForTeam(teamId)
 }

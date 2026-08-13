@@ -5,16 +5,21 @@ import com.sportsapp.auth.domain.User
 import com.sportsapp.auth.domain.effectiveName
 import com.sportsapp.catalog.SportPositionRepository
 import com.sportsapp.catalog.SportRepository
+import com.sportsapp.catalog.StatDefinitionRepository
 import com.sportsapp.championship.domain.*
 import com.sportsapp.championship.dto.*
 import com.sportsapp.common.Errors
+import com.sportsapp.match.MatchRepository
 import com.sportsapp.match.MatchService
+import com.sportsapp.match.domain.MatchStatus
 import com.sportsapp.match.dto.MatchDto
+import com.sportsapp.team.TeamAchievementRepository
 import com.sportsapp.team.TeamMemberRepository
 import com.sportsapp.team.TeamRepository
 import com.sportsapp.team.TeamService
 import com.sportsapp.team.domain.MembershipStatus
 import com.sportsapp.team.domain.Team
+import com.sportsapp.team.domain.TeamAchievement
 import com.sportsapp.team.domain.TeamMember
 import com.sportsapp.team.domain.TeamMemberRole
 import org.springframework.context.ApplicationEventPublisher
@@ -29,11 +34,16 @@ class ChampionshipService(
     private val staff: ChampionshipStaffRepository,
     private val teamEntries: ChampionshipTeamEntryRepository,
     private val rosterEntries: ChampionshipRosterEntryRepository,
+    private val bracketEntries: ChampionshipBracketEntryRepository,
+    private val awards: ChampionshipAwardRepository,
     private val teams: TeamRepository,
     private val members: TeamMemberRepository,
     private val users: UserRepository,
     private val sports: SportRepository,
     private val positions: SportPositionRepository,
+    private val statDefinitions: StatDefinitionRepository,
+    private val matches: MatchRepository,
+    private val teamAchievements: TeamAchievementRepository,
     private val teamService: TeamService,
     private val matchService: MatchService,
     private val events: ApplicationEventPublisher,
@@ -71,6 +81,12 @@ class ChampionshipService(
                 "autoStartKnockoutPhase so faz sentido em campeonato de grupos + mata-mata.",
             )
         }
+        if (req.thirdPlaceMatch && req.format == ChampionshipFormat.LEAGUE) {
+            throw Errors.unprocessable(
+                "INVALID_FORMAT_OPTION",
+                "Disputa de terceiro lugar so faz sentido em campeonato com mata-mata.",
+            )
+        }
 
         val championship = championships.save(
             Championship(
@@ -82,6 +98,7 @@ class ChampionshipService(
                 format = req.format,
                 doubleRoundRobin = req.doubleRoundRobin,
                 autoStartKnockoutPhase = req.autoStartKnockoutPhase,
+                thirdPlaceMatch = req.thirdPlaceMatch,
                 createdBy = actorId,
             )
         )
@@ -376,7 +393,117 @@ class ChampionshipService(
             throw Errors.conflict("CHAMPIONSHIP_NOT_IN_PROGRESS", "So e possivel finalizar um campeonato em andamento.")
         }
         championship.status = ChampionshipStatus.FINISHED
+        computeAchievements(championship)
         return toDto(championship, sportCodeOf(championship))
+    }
+
+    @Transactional
+    fun createAward(championshipId: UUID, actorId: UUID, req: CreateAwardRequest): ChampionshipAwardDto {
+        val championship = loadChampionship(championshipId)
+        requireStaff(championshipId, actorId)
+        if (championship.status != ChampionshipStatus.FINISHED) {
+            throw Errors.conflict("CHAMPIONSHIP_NOT_FINISHED", "So e possivel premiar depois que o campeonato termina.")
+        }
+        if (!rosterEntries.existsByChampionshipIdAndTeamIdAndUserId(championshipId, req.winnerTeamId, req.winnerUserId)) {
+            throw Errors.unprocessable(
+                "WINNER_NOT_IN_ROSTER",
+                "Este atleta nao esta inscrito nesse campeonato por essa equipe.",
+            )
+        }
+        val statDef = req.statCode?.let { code ->
+            statDefinitions.findBySportIdAndCode(championship.sportId, code)
+                ?: throw Errors.unprocessable("UNKNOWN_STAT", "Estatistica invalida pra este esporte.")
+        }
+
+        val award = awards.save(
+            ChampionshipAward(
+                championshipId = championshipId,
+                title = req.title.trim(),
+                statDefId = statDef?.id,
+                winnerUserId = req.winnerUserId,
+                winnerTeamId = req.winnerTeamId,
+                createdBy = actorId,
+            )
+        )
+        val winner = users.findById(req.winnerUserId).orElse(null)
+        val team = teams.findById(req.winnerTeamId).orElse(null)
+        return toAwardDto(award, winner, team)
+    }
+
+    @Transactional(readOnly = true)
+    fun listAwards(championshipId: UUID): List<ChampionshipAwardDto> {
+        loadChampionship(championshipId)
+        val rows = awards.findByChampionshipIdOrderByCreatedAtDesc(championshipId)
+        val userById = users.findAllById(rows.map { it.winnerUserId }).associateBy { it.id }
+        val teamById = teams.findAllById(rows.map { it.winnerTeamId }).associateBy { it.id }
+        return rows.map { toAwardDto(it, userById[it.winnerUserId], teamById[it.winnerTeamId]) }
+    }
+
+    private fun toAwardDto(a: ChampionshipAward, winner: User?, team: Team?) = ChampionshipAwardDto(
+        id = a.id,
+        title = a.title,
+        statCode = a.statDefId?.let { id -> statDefinitions.findById(id).map { it.code }.orElse(null) },
+        winnerUserId = a.winnerUserId,
+        winnerDisplayName = winner?.effectiveName ?: "Atleta",
+        winnerTeamId = a.winnerTeamId,
+        winnerTeamName = team?.name ?: "Equipe",
+        createdAt = a.createdAt,
+    )
+
+    /**
+     * Best-effort: se nao der pra calcular colocacao (final nao jogada ainda, etc.),
+     * so nao grava nada — o finish() em si nao falha por causa disso.
+     */
+    private fun computeAchievements(championship: Championship) {
+        when (championship.format) {
+            ChampionshipFormat.LEAGUE -> computeLeagueAchievements(championship)
+            ChampionshipFormat.KNOCKOUT, ChampionshipFormat.GROUP_KNOCKOUT -> computeKnockoutAchievements(championship)
+        }
+    }
+
+    private fun computeLeagueAchievements(championship: Championship) {
+        val accepted = teamEntries.findByChampionshipId(championship.id).filter { it.status == ChampionshipTeamStatus.ACCEPTED }
+        if (accepted.isEmpty()) return
+        val finished = matches.findByChampionshipIdOrderByScheduledAtDesc(championship.id)
+            .filter { it.status == MatchStatus.FINISHED }
+        val table = StandingsCalculator.compute(accepted, finished)
+        table.take(3).forEachIndexed { index, row -> saveAchievement(championship.id, row.teamId, index + 1) }
+    }
+
+    private fun computeKnockoutAchievements(championship: Championship) {
+        val entries = bracketEntries.findByChampionshipIdOrderByRoundAscPositionAsc(championship.id)
+        if (entries.isEmpty()) return
+        val totalRounds = entries.maxOf { it.round.toInt() }
+        val final = entries.firstOrNull { it.round.toInt() == totalRounds && it.position.toInt() == 0 } ?: return
+        val finalMatch = final.matchId?.let { matches.findById(it).orElse(null) } ?: return
+        if (finalMatch.status != MatchStatus.FINISHED || finalMatch.winnerTeamId == null) return
+
+        val champion = finalMatch.winnerTeamId!!
+        val runnerUp = if (finalMatch.homeTeamId == champion) finalMatch.awayTeamId!! else finalMatch.homeTeamId
+        saveAchievement(championship.id, champion, 1)
+        saveAchievement(championship.id, runnerUp, 2)
+
+        val thirdPlaceEntry = entries.firstOrNull { it.round.toInt() == totalRounds && it.position.toInt() == 1 }
+        val thirdPlaceMatch = thirdPlaceEntry?.matchId?.let { matches.findById(it).orElse(null) }
+        if (thirdPlaceMatch != null && thirdPlaceMatch.status == MatchStatus.FINISHED && thirdPlaceMatch.winnerTeamId != null) {
+            saveAchievement(championship.id, thirdPlaceMatch.winnerTeamId!!, 3)
+        } else if (totalRounds >= 2) {
+            // Sem disputa de 3o (opcao desligada, ou a partida nao rolou por algum motivo) —
+            // os dois perdedores de semifinal dividem o 3o lugar.
+            entries.filter { it.round.toInt() == totalRounds - 1 }.forEach { e ->
+                val m = e.matchId?.let { matches.findById(it).orElse(null) }
+                if (m != null && m.status == MatchStatus.FINISHED && m.winnerTeamId != null) {
+                    val loser = listOf(m.homeTeamId, m.awayTeamId).firstOrNull { it != m.winnerTeamId }
+                    if (loser != null) saveAchievement(championship.id, loser, 3)
+                }
+            }
+        }
+    }
+
+    private fun saveAchievement(championshipId: UUID, teamId: UUID, placement: Int) {
+        teamAchievements.save(
+            TeamAchievement(championshipId = championshipId, teamId = teamId, placement = placement.toShort())
+        )
     }
 
     @Transactional
@@ -426,6 +553,7 @@ class ChampionshipService(
         minRosterSize = c.minRosterSize, maxRosterSize = c.maxRosterSize,
         format = c.format, doubleRoundRobin = c.doubleRoundRobin,
         autoStartKnockoutPhase = c.autoStartKnockoutPhase,
+        thirdPlaceMatch = c.thirdPlaceMatch,
         status = c.status, createdAt = c.createdAt,
     )
 

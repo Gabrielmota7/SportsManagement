@@ -77,3 +77,10 @@ data class JoinTeamResponse(
     val alreadyMember: Boolean,
     val message: String,
 )
+
+data class TeamAchievementDto(
+    val championshipId: UUID,
+    val championshipName: String,
+    val placement: Int,
+    val createdAt: Instant,
+)

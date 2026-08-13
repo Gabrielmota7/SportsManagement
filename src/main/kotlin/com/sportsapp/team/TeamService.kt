@@ -6,6 +6,7 @@ import com.sportsapp.auth.domain.User
 import com.sportsapp.auth.domain.effectiveName
 import com.sportsapp.catalog.AgeCategoryRepository
 import com.sportsapp.catalog.SportRepository
+import com.sportsapp.championship.ChampionshipRepository
 import com.sportsapp.common.AppProperties
 import com.sportsapp.common.Errors
 import com.sportsapp.team.domain.*
@@ -21,6 +22,8 @@ class TeamService(
     private val users: UserRepository,
     private val sports: SportRepository,
     private val categories: AgeCategoryRepository,
+    private val achievements: TeamAchievementRepository,
+    private val championships: ChampionshipRepository,
     private val props: AppProperties,
 ) {
 
@@ -116,6 +119,21 @@ class TeamService(
             pendingCount = if (staffViewer)
                 members.countByTeamIdAndStatus(teamId, MembershipStatus.PENDING) else null,
         )
+    }
+
+    /** Publico — mesma visibilidade de ver o time. Nunca criada por usuario, so pelo sistema ao finalizar campeonato. */
+    @Transactional(readOnly = true)
+    fun achievementsForTeam(teamId: UUID): List<TeamAchievementDto> {
+        val rows = achievements.findByTeamIdOrderByPlacementAsc(teamId)
+        val championshipById = championships.findAllById(rows.map { it.championshipId }).associateBy { it.id }
+        return rows.map {
+            TeamAchievementDto(
+                championshipId = it.championshipId,
+                championshipName = championshipById[it.championshipId]?.name ?: "Campeonato",
+                placement = it.placement.toInt(),
+                createdAt = it.createdAt,
+            )
+        }
     }
 
     fun requireStaff(teamId: UUID, userId: UUID): TeamMember {

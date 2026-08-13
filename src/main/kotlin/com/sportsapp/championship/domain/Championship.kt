@@ -29,6 +29,8 @@ class Championship(
 
     /** So faz sentido com format = GROUP_KNOCKOUT. */
     @Column(name = "auto_start_knockout_phase", nullable = false) var autoStartKnockoutPhase: Boolean = true,
+    /** So faz sentido com format = KNOCKOUT ou GROUP_KNOCKOUT. Ver ChampionshipDrawService.buildBracket/advance. */
+    @Column(name = "third_place_match", nullable = false) var thirdPlaceMatch: Boolean = false,
     /** Gravado no sorteio de grupos, reusado quando a fase final eh gerada. */
     @Column(name = "qualifiers_per_group") var qualifiersPerGroup: Short? = null,
     /** Gravado quando a fase final (mata-mata) eh construida — ver ChampionshipDrawService.buildBracket. */
@@ -109,4 +111,23 @@ class ChampionshipBracketEntry(
     @Column(name = "home_team_id") var homeTeamId: UUID? = null,
     @Column(name = "away_team_id") var awayTeamId: UUID? = null,
     @Column(name = "match_id") var matchId: UUID? = null,
+)
+
+/**
+ * Com statDefId preenchido = sugestao vinda de uma estatistica rankeavel (a
+ * comissao ve o ranking e confirma); sem statDefId = categoria livre que a
+ * comissao inventou e escolheu o vencedor na mao. So depois do campeonato
+ * terminar (ver ChampionshipService.createAward).
+ */
+@Entity
+@Table(name = "championship_awards")
+class ChampionshipAward(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(nullable = false) var title: String = "",
+    @Column(name = "stat_def_id") var statDefId: Int? = null,
+    @Column(name = "winner_user_id", nullable = false) var winnerUserId: UUID = UUID.randomUUID(),
+    @Column(name = "winner_team_id", nullable = false) var winnerTeamId: UUID = UUID.randomUUID(),
+    @Column(name = "created_by", nullable = false) var createdBy: UUID = UUID.randomUUID(),
+    @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
 )
