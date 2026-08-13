@@ -21,6 +21,7 @@ data class MatchDto(
     val sportCode: String,
     val kind: MatchKind,
     val championshipId: UUID?,
+    val round: Short?,
     val homeTeamId: UUID,
     val homeTeamName: String,
     val awayTeamId: UUID?,
@@ -30,6 +31,7 @@ data class MatchDto(
     val status: MatchStatus,
     val homeScore: Short?,
     val awayScore: Short?,
+    val winnerTeamId: UUID?,
     val createdAt: Instant,
 )
 
@@ -64,4 +66,6 @@ data class LineupEntry(
 data class FinishMatchRequest(
     @field:Min(0) val homeScore: Short,
     @field:Min(0) val awayScore: Short,
+    /** So obrigatorio quando o placar empata numa partida que exige vencedor (chaveamento). */
+    val winnerTeamId: UUID? = null,
 )

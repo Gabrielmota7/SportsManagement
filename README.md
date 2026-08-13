@@ -3,9 +3,10 @@
 Backend Kotlin + Spring Boot 3. Fatia vertical do MVP: autenticação (Google
 OAuth e email+senha), onboarding, equipes e convites, partidas (criação,
 escalação, ausências, placar), votação de desempenho em amistosos (colegas
-+ técnico, com quórum e média ponderada) e campeonatos (comissão, convite
-de time, time temporário, inscritos por time, partidas — criação manual,
-sorteio automático ainda não).
++ técnico, com quórum e média ponderada) e campeonatos completos até o
+sorteio: comissão, convite de time, time temporário, inscritos por time,
+partidas manuais e sorteio automático (liga por pontos corridos ou
+mata-mata, com avanço de rodada sozinho).
 
 ## Rodar
 
@@ -57,6 +58,8 @@ o schema é do Flyway, nunca do ORM.
 | PUT | `/api/v1/championships/{id}/teams/{teamId}/roster` | Bearer | Só técnico do time real. Dentro do min/max |
 | POST | `/api/v1/championships/{id}/matches` | Bearer | Criação manual, só entre times `ACCEPTED` |
 | GET | `/api/v1/championships/{id}/matches` | Bearer | Partidas do campeonato |
+| POST | `/api/v1/championships/{id}/draw` | Bearer | Sorteio — só uma vez, com o campeonato `IN_PROGRESS` |
+| GET | `/api/v1/championships/{id}/bracket` | Bearer | Chaveamento do mata-mata (só `format = KNOCKOUT`) |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -187,16 +190,53 @@ bug real encontrado testando esta fatia: `createTemporaryTeam` seta
 não filtrava `is_temporary`. Sem o filtro, criar dois times avulsos pro
 campeonato já deixava o organizador sem conseguir criar a própria equipe.
 
+**Time temporário precisa de um `TeamMember` `HEAD_COACH` pra quem criou** —
+outro bug real: `createTemporaryTeam` criava os jogadores mas não colocava
+ninguém como comissão técnica do time, então `MatchService.setLineup`/
+`finish` (que exigem `teamService`/`actingTeamId` achar um staff ativo)
+rejeitavam todo mundo com `403 NOT_TEAM_STAFF` — inclusive quem criou o
+time. Corrigido adicionando o criador como `HEAD_COACH` na mesma transação.
+
+**Liga (pontos corridos) usa o método da roda** (*circle method*): embaralha
+os times, completa com bye fictício se ímpar, e roda N-1 rodadas fixando o
+primeiro time e girando os demais — cada time enfrenta todos os outros
+exatamente uma vez. Ida e volta reaproveita as mesmas duplas com mando
+invertido, não gera um sorteio novo pro returno.
+
+**Mata-mata: bracketSize é a próxima potência de 2 ≥ N times**, byes
+(sempre < bracketSize/2, nunca dois no mesmo confronto — ver
+`ChampionshipDrawService.generateKnockout`) entram no mesmo embaralhamento
+aleatório dos times, sem posição especial. Partida de chaveamento tem
+`requires_winner = true` — vira propriedade da própria partida na criação,
+então `MatchService.finish()` não precisa saber se é campeonato/mata-mata,
+só olha esse campo pra exigir `winnerTeamId` quando o placar empata.
+
+**Avanço de rodada é assíncrono por evento, não chamada direta** —
+`MatchService.finish()` publica `MatchFinishedEvent` (não sabe nada de
+chaveamento); `ChampionshipBracketListener` escuta e chama
+`ChampionshipDrawService.advanceFromMatch`. Isso mantém `MatchService`
+genérico, mas custou uma pegadinha real de `@TransactionalEventListener`
+(ver próximo item).
+
+**`advanceFromMatch` precisa de `@Transactional(propagation = REQUIRES_NEW)`,
+não o padrão.** Bug real, difícil de achar: com propagação `REQUIRED`
+(padrão), a escrita da próxima rodada nunca ia pro banco — sem exceção
+nenhuma, o código executava do início ao fim, `save()` devolvia a entidade
+com os valores certos, `TransactionSynchronizationManager.isActualTransactionActive()`
+até dizia `true`, mas o Postgres nunca via a alteração. O motivo: dentro de
+um listener `@TransactionalEventListener(phase = AFTER_COMMIT)`, o Spring
+ainda enxerga a transação original (já commitada) como "ativa" por uma
+janela curta — com `REQUIRED`, o método tenta aproveitar essa transação
+já-finalizada em vez de abrir uma nova, e a escrita fica órfã. `REQUIRES_NEW`
+força conexão/transação próprias sempre. Se outro listener parecido for
+escrito no futuro, lembrar disso primeiro.
+
 ## Próximas fatias
 
-Ordem combinada: sorteio automático primeiro, o resto depois — regra de
-votação de campeonato saiu da lista de backend por enquanto, ver
-"Front-End Future Implementations" abaixo.
-
-1. **Sorteio automático de grupos/confrontos** — opcional, o organizador
-   também pode montar tudo manualmente (já dá pra fazer isso desde a fatia
-   anterior). Fatia própria, mais complexa (estrutura de grupos/chaveamento).
-   **Próxima fatia a implementar.**
+1. **Grupos + mata-mata** — reaproveita `generateLeague` (fase de grupos,
+   uma mini-liga por grupo) e `generateKnockout` (fase final) já prontos;
+   falta só o cruzamento por posição depois dos grupos (1º geral x último
+   classificado, 2º x penúltimo...), decisão já tomada.
 2. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
    já existem no schema, sem nenhum código ligado a elas ainda.
 3. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
@@ -219,10 +259,13 @@ votação de campeonato saiu da lista de backend por enquanto, ver
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
    outro atleta pra formar dupla com ele — o apelido (item 3) funciona como
    identificador pra mandar esse convite.
-6. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+6. **Repescagem no mata-mata e divisão bronze/prata** pra quem cai da fase
+   de grupos — comum em campeonato amador de vôlei/futebol. Ainda sem
+   desenho, anotado pra quando chegar a vez.
+7. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
 
-Próxima migration livre é V7 (V3 login manual, V4 fix de `email`, V5
-campeonatos, V6 partida de campeonato).
+Próxima migration livre é V8 (V3 login manual, V4 fix de `email`, V5
+campeonatos, V6 partida de campeonato, V7 sorteio).
 
 ## Front-End Future Implementations
 

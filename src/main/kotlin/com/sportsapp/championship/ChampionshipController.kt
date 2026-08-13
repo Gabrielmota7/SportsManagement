@@ -12,7 +12,10 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1")
-class ChampionshipController(private val championshipService: ChampionshipService) {
+class ChampionshipController(
+    private val championshipService: ChampionshipService,
+    private val drawService: ChampionshipDrawService,
+) {
 
     /** POST /api/v1/championships — criador vira ADMIN */
     @PostMapping("/championships")
@@ -98,4 +101,15 @@ class ChampionshipController(private val championshipService: ChampionshipServic
 
     @GetMapping("/championships/{id}/matches")
     fun listMatches(@PathVariable id: UUID): List<MatchDto> = championshipService.listMatches(id)
+
+    /** POST /api/v1/championships/{id}/draw — so uma vez; liga ou mata-mata conforme o format */
+    @PostMapping("/championships/{id}/draw")
+    fun draw(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: TriggerDrawRequest,
+    ): DrawResultDto = drawService.draw(id, CurrentUser.id(), body)
+
+    /** GET /api/v1/championships/{id}/bracket — so campeonato KNOCKOUT */
+    @GetMapping("/championships/{id}/bracket")
+    fun bracket(@PathVariable id: UUID): BracketDto = drawService.bracket(id)
 }

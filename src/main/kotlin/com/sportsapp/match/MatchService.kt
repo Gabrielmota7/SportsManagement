@@ -14,6 +14,7 @@ import com.sportsapp.team.TeamRepository
 import com.sportsapp.team.TeamService
 import com.sportsapp.team.domain.MembershipStatus
 import com.sportsapp.team.domain.Team
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Duration
@@ -31,6 +32,7 @@ class MatchService(
     private val positions: SportPositionRepository,
     private val teamService: TeamService,
     private val championshipRoster: ChampionshipRosterEntryRepository,
+    private val events: ApplicationEventPublisher,
     private val props: AppProperties,
 ) {
 
@@ -88,6 +90,8 @@ class MatchService(
         actorId: UUID,
         scheduledAt: Instant,
         location: String?,
+        round: Short? = null,
+        requiresWinner: Boolean = false,
     ): MatchDto {
         val homeTeam = teams.findById(homeTeamId).orElse(null)
         val awayTeam = teams.findById(awayTeamId).orElse(null)
@@ -101,6 +105,8 @@ class MatchService(
                 awayTeamId = awayTeamId,
                 scheduledAt = scheduledAt,
                 location = location?.trim(),
+                round = round,
+                requiresWinner = requiresWinner,
                 createdBy = actorId,
             )
         )
@@ -236,9 +242,26 @@ class MatchService(
                 "Apenas a comissao tecnica de uma das equipes pode fazer isso.",
             )
 
+        if (req.winnerTeamId != null && req.winnerTeamId != match.homeTeamId && req.winnerTeamId != match.awayTeamId) {
+            throw Errors.unprocessable("INVALID_WINNER", "O vencedor precisa ser uma das duas equipes da partida.")
+        }
+
+        val winner = req.winnerTeamId ?: when {
+            req.homeScore > req.awayScore -> match.homeTeamId
+            req.awayScore > req.homeScore -> match.awayTeamId
+            else -> null
+        }
+        if (match.requiresWinner && winner == null) {
+            throw Errors.unprocessable(
+                "WINNER_REQUIRED",
+                "Esta partida nao pode terminar empatada sem um vencedor definido.",
+            )
+        }
+
         val now = Instant.now()
         match.homeScore = req.homeScore
         match.awayScore = req.awayScore
+        match.winnerTeamId = winner
         match.status = MatchStatus.FINISHED
         match.finishedAt = now
 
@@ -248,6 +271,10 @@ class MatchService(
         match.votingClosesAt = now.plus(Duration.ofHours(props.rules.votingWindowHours))
 
         matches.save(match)
+
+        // Quem quiser reagir (ex: avancar chaveamento de campeonato) escuta este evento —
+        // MatchService nao sabe nada sobre chaveamento, so avisa que a partida terminou.
+        events.publishEvent(MatchFinishedEvent(match.id, match.championshipId, winner))
 
         val homeTeam = teams.findById(match.homeTeamId).orElse(null)
         val awayTeam = match.awayTeamId?.let { teams.findById(it).orElse(null) }
@@ -266,6 +293,7 @@ class MatchService(
         sportCode = sportCode ?: sports.findById(m.sportId).map { it.code }.orElse("UNKNOWN"),
         kind = m.kind,
         championshipId = m.championshipId,
+        round = m.round,
         homeTeamId = m.homeTeamId,
         homeTeamName = homeTeam?.name ?: "Equipe",
         awayTeamId = m.awayTeamId,
@@ -275,6 +303,7 @@ class MatchService(
         status = m.status,
         homeScore = m.homeScore,
         awayScore = m.awayScore,
+        winnerTeamId = m.winnerTeamId,
         createdAt = m.createdAt,
     )
 

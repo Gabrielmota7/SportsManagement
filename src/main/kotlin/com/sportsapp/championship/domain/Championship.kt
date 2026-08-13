@@ -9,6 +9,7 @@ import java.util.UUID
 enum class ChampionshipRole { ADMIN, MODERATOR }
 enum class ChampionshipTeamStatus { PENDING, ACCEPTED, DECLINED, REVOKED }
 enum class ChampionshipStatus { REGISTRATION, IN_PROGRESS, FINISHED }
+enum class ChampionshipFormat { LEAGUE, KNOCKOUT }
 
 @Entity
 @Table(name = "championships")
@@ -22,7 +23,20 @@ class Championship(
     @Column(name = "max_roster_size", nullable = false) var maxRosterSize: Short = 1,
 
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(nullable = false) var format: ChampionshipFormat = ChampionshipFormat.LEAGUE,
+    /** So faz sentido com format = LEAGUE (ida e volta). */
+    @Column(name = "double_round_robin", nullable = false) var doubleRoundRobin: Boolean = false,
+
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false) var status: ChampionshipStatus = ChampionshipStatus.REGISTRATION,
+
+    /**
+     * Gravados no momento do sorteio — permitem calcular a data de rodadas
+     * futuras do mata-mata (criadas so quando a rodada anterior termina,
+     * bem depois da chamada original de POST .../draw).
+     */
+    @Column(name = "draw_start_date") var drawStartDate: Instant? = null,
+    @Column(name = "round_interval_days") var roundIntervalDays: Short? = null,
 
     @Column(name = "created_by", nullable = false) var createdBy: UUID = UUID.randomUUID(),
     @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
@@ -66,4 +80,22 @@ class ChampionshipRosterEntry(
     @Column(name = "team_id", nullable = false) var teamId: UUID = UUID.randomUUID(),
     @Column(name = "user_id", nullable = false) var userId: UUID = UUID.randomUUID(),
     @Column(name = "registered_at", nullable = false) var registeredAt: Instant = Instant.now(),
+)
+
+/**
+ * Uma entrada por posicao do chaveamento de mata-mata. A rodada 1 nasce
+ * com todas as posicoes (algumas com away_team_id nulo = bye, sem partida);
+ * as rodadas seguintes nascem vazias e vao sendo preenchidas conforme as
+ * anteriores terminam (ver ChampionshipDrawService.advance).
+ */
+@Entity
+@Table(name = "championship_bracket_entries")
+class ChampionshipBracketEntry(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(nullable = false) var round: Short = 1,
+    @Column(nullable = false) var position: Short = 0,
+    @Column(name = "home_team_id") var homeTeamId: UUID? = null,
+    @Column(name = "away_team_id") var awayTeamId: UUID? = null,
+    @Column(name = "match_id") var matchId: UUID? = null,
 )

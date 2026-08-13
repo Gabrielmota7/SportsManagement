@@ -1,5 +1,6 @@
 package com.sportsapp.championship.dto
 
+import com.sportsapp.championship.domain.ChampionshipFormat
 import com.sportsapp.championship.domain.ChampionshipRole
 import com.sportsapp.championship.domain.ChampionshipStatus
 import com.sportsapp.championship.domain.ChampionshipTeamStatus
@@ -14,6 +15,9 @@ data class CreateChampionshipRequest(
     val logoUrl: String? = null,
     @field:Min(1) val minRosterSize: Short,
     @field:Min(1) val maxRosterSize: Short,
+    @field:NotNull val format: ChampionshipFormat,
+    /** So faz sentido com format = LEAGUE. */
+    val doubleRoundRobin: Boolean = false,
 )
 
 data class ChampionshipDto(
@@ -23,6 +27,8 @@ data class ChampionshipDto(
     val logoUrl: String?,
     val minRosterSize: Short,
     val maxRosterSize: Short,
+    val format: ChampionshipFormat,
+    val doubleRoundRobin: Boolean,
     val status: ChampionshipStatus,
     val createdAt: Instant,
 )
@@ -89,4 +95,30 @@ data class CreateChampionshipMatchRequest(
     @field:NotNull val awayTeamId: UUID,
     @field:NotNull @field:Future val scheduledAt: Instant,
     @field:Size(max = 120) val location: String? = null,
+)
+
+data class TriggerDrawRequest(
+    @field:NotNull @field:Future val startDate: Instant,
+    @field:Min(1) val roundIntervalDays: Int = 7,
+)
+
+data class DrawResultDto(
+    val format: ChampionshipFormat,
+    val totalRounds: Int,
+    val matchesCreated: Int,
+)
+
+data class BracketEntryDto(
+    val round: Short,
+    val position: Short,
+    val homeTeamId: UUID?,
+    val homeTeamName: String?,
+    val awayTeamId: UUID?,
+    val awayTeamName: String?,
+    val matchId: UUID?,
+)
+
+data class BracketDto(
+    val totalRounds: Int,
+    val entries: List<BracketEntryDto>,
 )

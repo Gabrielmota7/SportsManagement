@@ -56,6 +56,12 @@ class ChampionshipService(
         if (req.maxRosterSize < req.minRosterSize) {
             throw Errors.unprocessable("ROSTER_RANGE_INVALID", "O maximo de inscritos nao pode ser menor que o minimo.")
         }
+        if (req.doubleRoundRobin && req.format != ChampionshipFormat.LEAGUE) {
+            throw Errors.unprocessable(
+                "INVALID_FORMAT_OPTION",
+                "Ida e volta so faz sentido em campeonato de liga (pontos corridos).",
+            )
+        }
 
         val championship = championships.save(
             Championship(
@@ -64,6 +70,8 @@ class ChampionshipService(
                 logoUrl = req.logoUrl,
                 minRosterSize = req.minRosterSize,
                 maxRosterSize = req.maxRosterSize,
+                format = req.format,
+                doubleRoundRobin = req.doubleRoundRobin,
                 createdBy = actorId,
             )
         )
@@ -226,6 +234,10 @@ class ChampionshipService(
                 tempForChampionshipId = championshipId,
             )
         )
+        // Sem isso ninguem consegue escalar/finalizar partida desse time — quem criou vira o "tecnico".
+        members.save(
+            TeamMember(teamId = team.id, userId = actorId, role = TeamMemberRole.HEAD_COACH, status = MembershipStatus.ACTIVE)
+        )
 
         req.players.forEach { p ->
             val positionId = p.positionCode?.let { code ->
@@ -384,7 +396,8 @@ class ChampionshipService(
         return s
     }
 
-    private fun requireStaff(championshipId: UUID, actorId: UUID): ChampionshipStaff =
+    /** Nao-privado: reaproveitado por ChampionshipDrawService. */
+    fun requireStaff(championshipId: UUID, actorId: UUID): ChampionshipStaff =
         staff.findByChampionshipIdAndUserId(championshipId, actorId)
             ?: throw Errors.forbidden("NOT_CHAMPIONSHIP_STAFF", "Apenas a comissao do campeonato pode fazer isso.")
 
@@ -399,6 +412,7 @@ class ChampionshipService(
     private fun toDto(c: Championship, sportCode: String) = ChampionshipDto(
         id = c.id, name = c.name, sportCode = sportCode, logoUrl = c.logoUrl,
         minRosterSize = c.minRosterSize, maxRosterSize = c.maxRosterSize,
+        format = c.format, doubleRoundRobin = c.doubleRoundRobin,
         status = c.status, createdAt = c.createdAt,
     )
 

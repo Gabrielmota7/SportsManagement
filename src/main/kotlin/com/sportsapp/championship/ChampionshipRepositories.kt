@@ -37,3 +37,9 @@ interface ChampionshipRosterEntryRepository : JpaRepository<ChampionshipRosterEn
         @Param("teamId") teamId: UUID,
     ): Int
 }
+
+interface ChampionshipBracketEntryRepository : JpaRepository<ChampionshipBracketEntry, UUID> {
+    fun findByChampionshipIdAndRoundAndPosition(championshipId: UUID, round: Short, position: Short): ChampionshipBracketEntry?
+    fun findByChampionshipIdOrderByRoundAscPositionAsc(championshipId: UUID): List<ChampionshipBracketEntry>
+    fun findByMatchId(matchId: UUID): ChampionshipBracketEntry?
+}

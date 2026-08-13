@@ -36,6 +36,11 @@ class Match(
     @Column(name = "away_score") var awayScore: Short? = null,
     @Column(name = "finished_at") var finishedAt: Instant? = null,
 
+    /** Rodada da liga ou fase do mata-mata. Null em amistoso. */
+    var round: Short? = null,
+    @Column(name = "requires_winner", nullable = false) var requiresWinner: Boolean = false,
+    @Column(name = "winner_team_id") var winnerTeamId: UUID? = null,
+
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "voting_status", nullable = false) var votingStatus: VotingStatus = VotingStatus.NOT_OPEN,
     @Column(name = "voting_opens_at") var votingOpensAt: Instant? = null,
