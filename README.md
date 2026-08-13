@@ -103,11 +103,13 @@ vota como técnico (`CHECK comment_only_coach` do banco).
 agregado (`match_rating_summary`) — de propósito, para não furar o anonimato que
 o quórum de 4 votos existe pra proteger.
 
-**Em campeonato a régua de voto muda** (decisão já tomada, ainda não implementada):
-atleta continua votando e dá pra ver no histórico da partida, mas essa nota fica
-interna e não entra na média oficial — só adm/moderador do campeonato e técnico
-contam pra média que define quem teve melhor desempenho. Ver seção de campeonato
-abaixo antes de mexer em `VoterRole`/`RatingCalculator` pensando nesse caso.
+**Em campeonato a régua de voto muda, mas isso pode ficar só no front.**
+Atleta continua votando e dá pra ver no histórico da partida, mas essa nota
+fica interna e não entra na média oficial — só adm/moderador do campeonato e
+técnico contam pra média que define quem teve melhor desempenho. Por
+enquanto isso é anotado em "Front-End Future Implementations", não em
+`RatingCalculator` — o client decide o que exibir como "oficial". Só vira
+mudança de backend se não der pra resolver com o dado que já existe.
 
 **`email` é `TEXT`, não `CITEXT`** (mudou na V4). CITEXT parecia a escolha óbvia
 pra comparação case-insensitive de graça, mas o driver reporta o tipo da coluna
@@ -164,25 +166,53 @@ permanente, então uma vez concluído ele não pode mais sumir.
 
 ## Próximas fatias
 
+Ordem combinada: 1 → 2 primeiro (backend), o resto entra depois — 3 saiu da
+lista de backend por enquanto, ver "Front-End Future Implementations" abaixo.
+
 1. **Ligar partidas ao campeonato** (`matches.championship_id`, `kind =
    CHAMPIONSHIP`). Criação manual primeiro (a comissão pode montar
    confrontos na mão, sorteio é opcional) — dá pra fazer sem esperar o
-   algoritmo de sorteio.
+   algoritmo de sorteio. **Próxima fatia a implementar.**
 2. **Sorteio automático de grupos/confrontos** — opcional, o organizador
    também pode montar tudo manualmente. Fatia própria, mais complexa
    (estrutura de grupos/chaveamento).
-3. **Regra de votação de campeonato**: atleta vota mas fica "interno" (some
-   no histórico da partida, não entra na média oficial); só adm/moderador do
-   campeonato + técnico contam pra média que define quem teve melhor
-   desempenho.
-4. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
+3. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
    já existem no schema, sem nenhum código ligado a elas ainda.
-5. Busca/diretório de usuários — hoje `POST .../moderators` recebe `userId`
-   direto, sem endpoint de busca de pessoas.
-6. Estatísticas por jogador e destaques (`match_player_stats` + `stat_definitions`,
-   schema já pensado pra isso: `aggregation`, `higher_is_better`, `is_rankable`) —
-   artilheiro, assistências, goleiro menos vazado no futebol; pontuador, aces,
-   % de recepção no vôlei. Específico por esporte, fatia grande à parte.
+4. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
+   recebe `userId` direto, sem endpoint de busca de pessoas. Junto entra
+   **apelido** (`nickname`) no perfil do atleta — vai substituir o nome de
+   exibição em tudo (elenco, escalação, votação, ranking, dupla de praia).
+   Também serve de identificador pra convite/notificação de dupla (item 6).
+5. **Estatísticas por jogador e destaques** (`match_player_stats` +
+   `stat_definitions`, schema já pensado pra isso: `aggregation`,
+   `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
+   menos vazado no futebol; pontuador, aces, % de recepção no vôlei.
+   MVP cobre futebol e vôlei, depois vôlei de praia. Esportes de dupla (beach
+   tennis, futevôlei) entram depois do MVP e têm regra própria — ver detalhe
+   abaixo.
+6. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
+   Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o
+   nome da dupla (`Arena Goiás: Zé e Luís`, ou só o nome da dupla). Convite
+   pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
+   comissão só seleciona quais atletas participam (igual ao fluxo atual);
+   se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
+   outro atleta pra formar dupla com ele — o apelido (item 4) funciona como
+   identificador pra mandar esse convite.
 7. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
 
 Próxima migration livre é V6 (V3 login manual, V4 fix de `email`, V5 campeonatos).
+
+## Front-End Future Implementations
+
+Coisas que dá pra resolver só no client, sem mudar o backend — ficam
+anotadas aqui em vez de virar fatia própria, a não ser que a gente descubra
+que precisa mesmo de suporte no servidor.
+
+- **Regra de votação de campeonato** (atleta vota mas fica "interno" — some
+  no histórico da partida, não entra na média oficial; só adm/moderador do
+  campeonato + técnico contam pra média oficial). Hoje o backend já expõe
+  `voterRole`/pesos por voto; a ideia é o client decidir o que é "oficial"
+  pra exibir em partida de campeonato, sem precisar de uma regra nova em
+  `RatingCalculator`. Se na prática isso não der pra resolver só na UI
+  (ex: precisar filtrar o cálculo, não só a exibição), volta a virar fatia
+  de backend.
