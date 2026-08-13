@@ -1,0 +1,69 @@
+package com.sportsapp.championship.domain
+
+import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
+import java.time.Instant
+import java.util.UUID
+
+enum class ChampionshipRole { ADMIN, MODERATOR }
+enum class ChampionshipTeamStatus { PENDING, ACCEPTED, DECLINED, REVOKED }
+enum class ChampionshipStatus { REGISTRATION, IN_PROGRESS, FINISHED }
+
+@Entity
+@Table(name = "championships")
+class Championship(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(nullable = false) var name: String = "",
+    @Column(name = "sport_id", nullable = false) var sportId: Short = 0,
+    @Column(name = "logo_url") var logoUrl: String? = null,
+
+    @Column(name = "min_roster_size", nullable = false) var minRosterSize: Short = 1,
+    @Column(name = "max_roster_size", nullable = false) var maxRosterSize: Short = 1,
+
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(nullable = false) var status: ChampionshipStatus = ChampionshipStatus.REGISTRATION,
+
+    @Column(name = "created_by", nullable = false) var createdBy: UUID = UUID.randomUUID(),
+    @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
+    @Column(name = "deleted_at") var deletedAt: Instant? = null,
+)
+
+@Entity
+@Table(name = "championship_staff")
+class ChampionshipStaff(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) var userId: UUID = UUID.randomUUID(),
+
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(nullable = false) var role: ChampionshipRole = ChampionshipRole.MODERATOR,
+
+    @Column(name = "added_at", nullable = false) var addedAt: Instant = Instant.now(),
+)
+
+@Entity
+@Table(name = "championship_team_entries")
+class ChampionshipTeamEntry(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(name = "team_id", nullable = false) var teamId: UUID = UUID.randomUUID(),
+
+    @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(nullable = false) var status: ChampionshipTeamStatus = ChampionshipTeamStatus.PENDING,
+
+    @Column(name = "invited_by", nullable = false) var invitedBy: UUID = UUID.randomUUID(),
+    @Column(name = "responded_by") var respondedBy: UUID? = null,
+    @Column(name = "responded_at") var respondedAt: Instant? = null,
+    @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
+)
+
+@Entity
+@Table(name = "championship_roster_entries")
+class ChampionshipRosterEntry(
+    @Id var id: UUID = UUID.randomUUID(),
+    @Column(name = "championship_id", nullable = false) var championshipId: UUID = UUID.randomUUID(),
+    @Column(name = "team_id", nullable = false) var teamId: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) var userId: UUID = UUID.randomUUID(),
+    @Column(name = "registered_at", nullable = false) var registeredAt: Instant = Instant.now(),
+)

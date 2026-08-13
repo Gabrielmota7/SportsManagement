@@ -26,6 +26,10 @@ class Team(
     @Column(name = "owner_user_id", nullable = false) var ownerUserId: UUID = UUID.randomUUID(),
     @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
     @Column(name = "deleted_at") var deletedAt: Instant? = null,
+
+    /** Time avulso criado por um campeonato: reaproveita toda a infra de time, mas nao e reutilizavel fora dali. */
+    @Column(name = "is_temporary", nullable = false) var isTemporary: Boolean = false,
+    @Column(name = "temp_for_championship_id") var tempForChampionshipId: UUID? = null,
 )
 
 @Entity

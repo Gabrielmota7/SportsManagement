@@ -1,0 +1,89 @@
+package com.sportsapp.championship
+
+import com.sportsapp.auth.CurrentUser
+import com.sportsapp.championship.dto.*
+import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.*
+import java.net.URI
+import java.util.UUID
+
+@RestController
+@RequestMapping("/api/v1")
+class ChampionshipController(private val championshipService: ChampionshipService) {
+
+    /** POST /api/v1/championships — criador vira ADMIN */
+    @PostMapping("/championships")
+    fun create(@Valid @RequestBody body: CreateChampionshipRequest): ResponseEntity<ChampionshipDto> {
+        val championship = championshipService.create(CurrentUser.id(), body)
+        return ResponseEntity.created(URI.create("/api/v1/championships/${championship.id}")).body(championship)
+    }
+
+    @GetMapping("/championships/{id}")
+    fun detail(@PathVariable id: UUID): ChampionshipDetailDto = championshipService.detail(id)
+
+    /** DELETE /api/v1/championships/{id}?confirm=true — comportamento varia por status, ver README */
+    @DeleteMapping("/championships/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun delete(@PathVariable id: UUID, @RequestParam(defaultValue = "false") confirm: Boolean) {
+        championshipService.delete(id, CurrentUser.id(), confirm)
+    }
+
+    @PostMapping("/championships/{id}/start")
+    fun start(@PathVariable id: UUID): ChampionshipDto = championshipService.start(id, CurrentUser.id())
+
+    /** Estado terminal — sem endpoint de volta. */
+    @PostMapping("/championships/{id}/finish")
+    fun finish(@PathVariable id: UUID): ChampionshipDto = championshipService.finish(id, CurrentUser.id())
+
+    @PostMapping("/championships/{id}/moderators")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun addModerator(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: AddModeratorRequest,
+    ): ChampionshipStaffDto = championshipService.addModerator(id, CurrentUser.id(), body)
+
+    @DeleteMapping("/championships/{id}/moderators/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun removeModerator(@PathVariable id: UUID, @PathVariable userId: UUID) {
+        championshipService.removeModerator(id, CurrentUser.id(), userId)
+    }
+
+    /** POST /api/v1/championships/{id}/teams/invite — so a comissao do campeonato convida */
+    @PostMapping("/championships/{id}/teams/invite")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun inviteTeam(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: InviteTeamRequest,
+    ): ChampionshipTeamEntryDto = championshipService.inviteTeam(id, CurrentUser.id(), body)
+
+    /** POST /api/v1/championships/{id}/teams/{teamId}/respond — so a comissao do time convidado */
+    @PostMapping("/championships/{id}/teams/{teamId}/respond")
+    fun respond(
+        @PathVariable id: UUID,
+        @PathVariable teamId: UUID,
+        @Valid @RequestBody body: RespondToInviteRequest,
+    ): ChampionshipTeamEntryDto = championshipService.respondToInvite(id, teamId, CurrentUser.id(), body)
+
+    /** POST /api/v1/championships/{id}/temporary-teams — cria o time E ja inscreve o elenco */
+    @PostMapping("/championships/{id}/temporary-teams")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun createTemporaryTeam(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: CreateTemporaryTeamRequest,
+    ): ChampionshipTeamEntryDto = championshipService.createTemporaryTeam(id, CurrentUser.id(), body)
+
+    /** PUT /api/v1/championships/{id}/teams/{teamId}/roster — so pra time real; tecnico escolhe */
+    @PutMapping("/championships/{id}/teams/{teamId}/roster")
+    fun setRoster(
+        @PathVariable id: UUID,
+        @PathVariable teamId: UUID,
+        @Valid @RequestBody body: SetRosterRequest,
+    ): List<UUID> = championshipService.setRoster(id, teamId, CurrentUser.id(), body)
+
+    /** GET /api/v1/teams/{teamId}/championship-invites — substitui notificacao push por enquanto */
+    @GetMapping("/teams/{teamId}/championship-invites")
+    fun pendingInvites(@PathVariable teamId: UUID): List<PendingChampionshipInviteDto> =
+        championshipService.pendingInvitesForTeam(teamId, CurrentUser.id())
+}

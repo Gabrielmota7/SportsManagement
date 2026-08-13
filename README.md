@@ -2,8 +2,9 @@
 
 Backend Kotlin + Spring Boot 3. Fatia vertical do MVP: autenticação (Google
 OAuth e email+senha), onboarding, equipes e convites, partidas (criação,
-escalação, ausências, placar) e votação de desempenho em amistosos (colegas
-+ técnico, com quórum e média ponderada).
+escalação, ausências, placar), votação de desempenho em amistosos (colegas
++ técnico, com quórum e média ponderada) e o esqueleto de campeonatos
+(comissão, convite de time, time temporário, inscritos por time).
 
 ## Rodar
 
@@ -41,6 +42,18 @@ o schema é do Flyway, nunca do ORM.
 | POST | `/api/v1/matches/{id}/finish` | Bearer | Placar final, marca a partida `FINISHED`. Abre a votação sozinha |
 | POST | `/api/v1/matches/{id}/votes` | Bearer | Voto de colega ou de técnico. Idempotente por votante+alvo |
 | GET | `/api/v1/matches/{id}/ratings` | Bearer | Resumo agregado por atleta. Nunca expõe voto individual |
+| POST | `/api/v1/championships` | Bearer | Criador vira `ADMIN`. Exige `isCoach` |
+| GET | `/api/v1/championships/{id}` | Bearer | Comissão, times por status, contagem de inscritos |
+| DELETE | `/api/v1/championships/{id}` | Bearer | Comportamento por status — ver decisões abaixo |
+| POST | `/api/v1/championships/{id}/start` | Bearer | `REGISTRATION` → `IN_PROGRESS`. Trava inscrições |
+| POST | `/api/v1/championships/{id}/finish` | Bearer | `IN_PROGRESS` → `FINISHED`. Estado terminal |
+| POST | `/api/v1/championships/{id}/moderators` | Bearer | Só `ADMIN`. Limite de 8 na comissão |
+| DELETE | `/api/v1/championships/{id}/moderators/{userId}` | Bearer | Só `ADMIN`. Não remove o `ADMIN` |
+| POST | `/api/v1/championships/{id}/teams/invite` | Bearer | Comissão do campeonato convida um time real |
+| POST | `/api/v1/championships/{id}/teams/{teamId}/respond` | Bearer | Só comissão do time convidado decide |
+| GET | `/api/v1/teams/{id}/championship-invites` | Bearer | Convites pendentes — substitui notificação por ora |
+| POST | `/api/v1/championships/{id}/temporary-teams` | Bearer | Cria o time avulso E já inscreve o elenco |
+| PUT | `/api/v1/championships/{id}/teams/{teamId}/roster` | Bearer | Só técnico do time real. Dentro do min/max |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -91,10 +104,10 @@ agregado (`match_rating_summary`) — de propósito, para não furar o anonimato
 o quórum de 4 votos existe pra proteger.
 
 **Em campeonato a régua de voto muda** (decisão já tomada, ainda não implementada):
-atleta continua votando, mas essa nota fica interna ao time e não entra na média
-oficial — só adm/moderador do campeonato e técnico contam pra média que define
-quem teve melhor desempenho. Ver seção de campeonato abaixo antes de mexer em
-`VoterRole`/`RatingCalculator` pensando nesse caso.
+atleta continua votando e dá pra ver no histórico da partida, mas essa nota fica
+interna e não entra na média oficial — só adm/moderador do campeonato e técnico
+contam pra média que define quem teve melhor desempenho. Ver seção de campeonato
+abaixo antes de mexer em `VoterRole`/`RatingCalculator` pensando nesse caso.
 
 **`email` é `TEXT`, não `CITEXT`** (mudou na V4). CITEXT parecia a escolha óbvia
 pra comparação case-insensitive de graça, mas o driver reporta o tipo da coluna
@@ -120,18 +133,56 @@ Resend/SMTP é implementar a interface e trocar o bean, zero mudança em
 `AuthService`. Sem rate limiting de tentativas de login/reset também — a única
 mitigação hoje é mensagem de erro genérica, que não revela se um email existe.
 
+**Time temporário reaproveita a tabela `teams`** (`is_temporary` +
+`temp_for_championship_id`), em vez de um modelo paralelo. Escalação,
+participação em partida e histórico funcionam idênticos a um time de verdade,
+de graça. Jogador desse time é um `users` sem `google_sub`/`email`/
+`password_hash` — mesmo formato que `anonymize_user` já deixa uma conta
+excluída, então nada no resto do sistema precisa saber que aquele "atleta"
+nunca teve login.
+
+**Entrada de time em campeonato é por convite, não auto-inscrição.** A
+comissão do campeonato (`ChampionshipService.inviteTeam`) convida um time
+específico; só a comissão técnica **daquele time** decide aceitar ou recusar
+(`respondToInvite` exige `teamService.requireStaff`, não
+`requireChampionshipStaff`). `GET /teams/{id}/championship-invites` é o jeito
+de checar convites pendentes — não existe notificação push ainda (ver abaixo).
+
+**Inscritos de time real: quem escolhe é o técnico, dentro do min/max que o
+adm do campeonato define.** Time temporário não passa por essa etapa — seu
+elenco nasce junto com o cadastro, já dentro do range (`createTemporaryTeam`
+valida o tamanho na hora).
+
+**Campeonato tem ciclo de vida simples e transições manuais**
+(`REGISTRATION` → `IN_PROGRESS` → `FINISHED`, sem detecção automática —
+ainda não tem partida/chaveamento de campeonato pra detectar sozinho).
+Exclusão (`DELETE /championships/{id}`) muda de comportamento pelo status:
+livre em `REGISTRATION`, exige `?confirm=true` em `IN_PROGRESS` (o aviso),
+e é **sempre bloqueada** em `FINISHED` — nem com confirm. `FINISHED` é
+terminal de propósito: o valor de um campeonato é virar histórico
+permanente, então uma vez concluído ele não pode mais sumir.
+
 ## Próximas fatias
 
-1. **Campeonatos** — o produto principal. Adm/moderadores (limite de 8) criam o
-   campeonato, fazem sorteio de grupos/confrontos (partidas quase totalmente
-   automáticas: só falta data e local), definem mínimo/máximo de inscritos por
-   equipe. Times sem cadastro no app entram como "time temporário" do campeonato
-   (logo e elenco cadastrados ali pelo adm), viram um `users` sem login pra caber no mesmo
-   fluxo de escalação/estatística/votação de todo mundo — mas não são reutilizáveis
-   fora daquele campeonato. Regra de votação própria (ver acima). Próxima
-   migration livre é V5 (V3 já é login manual, V4 já é o fix de `email`).
-2. Estatísticas por jogador e destaques (`match_player_stats` + `stat_definitions`,
+1. **Ligar partidas ao campeonato** (`matches.championship_id`, `kind =
+   CHAMPIONSHIP`). Criação manual primeiro (a comissão pode montar
+   confrontos na mão, sorteio é opcional) — dá pra fazer sem esperar o
+   algoritmo de sorteio.
+2. **Sorteio automático de grupos/confrontos** — opcional, o organizador
+   também pode montar tudo manualmente. Fatia própria, mais complexa
+   (estrutura de grupos/chaveamento).
+3. **Regra de votação de campeonato**: atleta vota mas fica "interno" (some
+   no histórico da partida, não entra na média oficial); só adm/moderador do
+   campeonato + técnico contam pra média que define quem teve melhor
+   desempenho.
+4. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
+   já existem no schema, sem nenhum código ligado a elas ainda.
+5. Busca/diretório de usuários — hoje `POST .../moderators` recebe `userId`
+   direto, sem endpoint de busca de pessoas.
+6. Estatísticas por jogador e destaques (`match_player_stats` + `stat_definitions`,
    schema já pensado pra isso: `aggregation`, `higher_is_better`, `is_rankable`) —
    artilheiro, assistências, goleiro menos vazado no futebol; pontuador, aces,
    % de recepção no vôlei. Específico por esporte, fatia grande à parte.
-3. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+7. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+
+Próxima migration livre é V6 (V3 login manual, V4 fix de `email`, V5 campeonatos).

@@ -1,0 +1,85 @@
+package com.sportsapp.championship.dto
+
+import com.sportsapp.championship.domain.ChampionshipRole
+import com.sportsapp.championship.domain.ChampionshipStatus
+import com.sportsapp.championship.domain.ChampionshipTeamStatus
+import jakarta.validation.Valid
+import jakarta.validation.constraints.*
+import java.time.Instant
+import java.util.UUID
+
+data class CreateChampionshipRequest(
+    @field:NotBlank @field:Size(min = 2, max = 80) val name: String,
+    @field:NotBlank val sportCode: String,
+    val logoUrl: String? = null,
+    @field:Min(1) val minRosterSize: Short,
+    @field:Min(1) val maxRosterSize: Short,
+)
+
+data class ChampionshipDto(
+    val id: UUID,
+    val name: String,
+    val sportCode: String,
+    val logoUrl: String?,
+    val minRosterSize: Short,
+    val maxRosterSize: Short,
+    val status: ChampionshipStatus,
+    val createdAt: Instant,
+)
+
+data class ChampionshipStaffDto(
+    val userId: UUID,
+    val displayName: String,
+    val role: ChampionshipRole,
+    val addedAt: Instant,
+)
+
+data class ChampionshipTeamEntryDto(
+    val teamId: UUID,
+    val teamName: String,
+    val isTemporary: Boolean,
+    val status: ChampionshipTeamStatus,
+    val rosterCount: Int,
+    val createdAt: Instant,
+    val respondedAt: Instant?,
+)
+
+data class ChampionshipDetailDto(
+    val championship: ChampionshipDto,
+    val staff: List<ChampionshipStaffDto>,
+    val teams: List<ChampionshipTeamEntryDto>,
+)
+
+data class AddModeratorRequest(
+    @field:NotNull val userId: UUID,
+)
+
+data class InviteTeamRequest(
+    @field:NotNull val teamId: UUID,
+)
+
+data class RespondToInviteRequest(
+    @field:NotNull val accept: Boolean,
+)
+
+data class TemporaryPlayerRequest(
+    @field:NotBlank @field:Size(min = 2, max = 80) val displayName: String,
+    @field:Min(0) @field:Max(99) val jerseyNumber: Short? = null,
+    val positionCode: String? = null,
+)
+
+data class CreateTemporaryTeamRequest(
+    @field:NotBlank @field:Size(min = 2, max = 60) val name: String,
+    val logoUrl: String? = null,
+    @field:NotEmpty @field:Valid val players: List<TemporaryPlayerRequest>,
+)
+
+data class SetRosterRequest(
+    @field:NotEmpty val userIds: List<UUID>,
+)
+
+data class PendingChampionshipInviteDto(
+    val championshipId: UUID,
+    val championshipName: String,
+    val invitedAt: Instant,
+)
