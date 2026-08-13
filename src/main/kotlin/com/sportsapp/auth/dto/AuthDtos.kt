@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Past
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
 import java.util.UUID
@@ -72,6 +73,8 @@ data class OnboardingRequest(
 data class UserProfileDto(
     val id: UUID,
     val displayName: String,
+    /** Cru, sem resolucao — no proprio perfil faz sentido ver os dois campos separados. */
+    val nickname: String?,
     val email: String?,
     val emailVerified: Boolean,
     val photoUrl: String?,
@@ -83,6 +86,7 @@ data class UserProfileDto(
         fun from(u: User) = UserProfileDto(
             id = u.id,
             displayName = u.displayName,
+            nickname = u.nickname,
             email = u.email,
             emailVerified = u.emailVerified,
             photoUrl = u.photoUrl,
@@ -92,3 +96,18 @@ data class UserProfileDto(
         )
     }
 }
+
+/** So pode ser definido uma vez — ver AuthService.setNickname. Trocar mais de uma vez fica pra depois. */
+data class SetNicknameRequest(
+    @field:NotBlank
+    @field:Size(min = 3, max = 24)
+    @field:Pattern(regexp = "^[a-zA-Z0-9_.]+$", message = "Apelido so pode ter letras, numeros, ponto e underscore.")
+    val nickname: String,
+)
+
+data class UserSearchResultDto(
+    val id: UUID,
+    val displayName: String,
+    val nickname: String?,
+    val photoUrl: String?,
+)

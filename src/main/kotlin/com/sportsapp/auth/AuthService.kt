@@ -10,6 +10,7 @@ import com.sportsapp.common.AppProperties
 import com.sportsapp.common.EmailSender
 import com.sportsapp.common.Errors
 import com.sportsapp.notification.NotificationService
+import org.springframework.data.domain.PageRequest
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -166,6 +167,38 @@ class AuthService(
         user.onboardingDoneAt = Instant.now()
 
         return UserProfileDto.from(user)
+    }
+
+    /** So pode ser definido uma vez — trocar mais de uma vez fica pra uma fatia futura (plano pago). */
+    @Transactional
+    fun setNickname(userId: UUID, raw: String): UserProfileDto {
+        val user = users.findById(userId).orElseThrow { Errors.notFound("Usuario") }
+        if (user.nickname != null) {
+            throw Errors.conflict("NICKNAME_ALREADY_SET", "Apelido ja foi definido e nao pode ser trocado.")
+        }
+
+        val nickname = raw.trim()
+        val existing = users.findByNickname(nickname)
+        if (existing != null && existing.id != userId) {
+            throw Errors.conflict("NICKNAME_TAKEN", "Este apelido ja esta em uso.")
+        }
+
+        user.nickname = nickname
+        return UserProfileDto.from(user)
+    }
+
+    @Transactional(readOnly = true)
+    fun searchUsers(rawQuery: String): List<UserSearchResultDto> {
+        val query = rawQuery.trim()
+        if (query.length < 2) {
+            throw Errors.unprocessable("QUERY_TOO_SHORT", "Digite pelo menos 2 caracteres pra buscar.")
+        }
+        // Escapa curinga de LIKE que o usuario tenha digitado sem querer (% e _).
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+        return users.search(escaped, ProfileVisibility.PUBLIC, PageRequest.of(0, 20)).map {
+            UserSearchResultDto(id = it.id, displayName = it.displayName, nickname = it.nickname, photoUrl = it.photoUrl)
+        }
     }
 
     /**

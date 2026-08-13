@@ -37,6 +37,9 @@ class User(
     @Column(name = "display_name", nullable = false)
     var displayName: String = "",
 
+    /** Unico na plataforma (indice funcional lower() da V9), so pode ser definido uma vez. */
+    var nickname: String? = null,
+
     @Column(name = "photo_url")
     var photoUrl: String? = null,
 
@@ -78,6 +81,14 @@ class User(
 
     @PreUpdate fun touch() { updatedAt = Instant.now() }
 }
+
+/**
+ * Nome mostrado pros OUTROS (elenco, escalacao, comissao) — apelido substitui
+ * o nome de exibicao quando definido. No proprio perfil (UserProfileDto) os
+ * dois campos crus continuam expostos sem essa resolucao.
+ */
+val User.effectiveName: String
+    get() = nickname?.takeIf { it.isNotBlank() } ?: displayName
 
 @Entity
 @Table(name = "refresh_tokens")

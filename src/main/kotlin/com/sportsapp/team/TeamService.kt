@@ -3,6 +3,7 @@ package com.sportsapp.team
 import com.sportsapp.auth.UserRepository
 import com.sportsapp.auth.domain.ProfileVisibility
 import com.sportsapp.auth.domain.User
+import com.sportsapp.auth.domain.effectiveName
 import com.sportsapp.catalog.AgeCategoryRepository
 import com.sportsapp.catalog.SportRepository
 import com.sportsapp.common.AppProperties
@@ -132,7 +133,7 @@ class TeamService(
 
     private fun toMemberDto(m: TeamMember, u: User?) = TeamMemberDto(
         userId = m.userId,
-        displayName = u?.displayName ?: "Atleta",
+        displayName = u?.effectiveName ?: "Atleta",
         photoUrl = u?.photoUrl,
         role = m.role,
         status = m.status,

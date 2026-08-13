@@ -34,6 +34,8 @@ o schema é do Flyway, nunca do ORM.
 | POST | `/api/v1/auth/email/verify` | — | Consome o token, marca `email_verified_at` |
 | POST | `/api/v1/users/me/email/resend-verification` | Bearer | Reenvia; `409` se já verificado |
 | POST | `/api/v1/users/me/onboarding` | Bearer | Papel + data de nascimento (gate de 16 anos) |
+| PUT | `/api/v1/users/me/nickname` | Bearer | Só pode ser definido uma vez — `409` se já tem |
+| GET | `/api/v1/users/search?q=...` | Bearer | Substring case-insensitive em apelido/nome, só `PUBLIC` |
 | POST | `/api/v1/teams` | Bearer | Criador vira `HEAD_COACH` |
 | GET | `/api/v1/teams/{id}` | Bearer | Lista de membros filtrada por privacidade |
 | POST | `/api/v1/teams/{id}/invite-link` | Bearer | Comissão técnica apenas |
@@ -322,38 +324,49 @@ por padrão (evita semear uma linha por usuário x tipo).
 se o token já pertencia a outro usuário, reatribui) quando `fcmToken` e
 `platform` vêm preenchidos.
 
+**Apelido é único na plataforma (`uq_users_nickname_lower`, mesma técnica
+do `lower(email)` da V4) e só pode ser definido uma vez** — decisão de
+produto: tentar de novo dá `409 NICKNAME_ALREADY_SET`. Trocar mais de uma
+vez fica pra uma fatia paga futura. `effectiveName` (`nickname ?: displayName`)
+substitui o nome de exibição nos 3 lugares que mostram alguém pros outros
+(`TeamMemberDto`, `MatchParticipantDto`, `ChampionshipStaffDto`) — troca de
+valor, não de forma, nenhum DTO ganhou campo novo. No próprio perfil
+(`UserProfileDto`) os dois campos continuam expostos crus, sem resolução.
+
+**Busca de pessoas (`GET /users/search`) só retorna perfil `PUBLIC`** —
+mesma regra de privacidade já usada em `TeamService.detail`, mas sem o
+conceito de "insider" (busca global não tem time/campeonato de contexto).
+Substring case-insensitive em apelido **e** nome de exibição, com `%`/`_`
+escapados antes de bindar no `LIKE` (senão vira wildcard sem o usuário
+querer). Sem paginação de verdade — limite fixo de 20 resultados.
+
 ## Próximas fatias
 
-1. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
-   recebe `userId` direto, sem endpoint de busca de pessoas. Junto entra
-   **apelido** (`nickname`) no perfil do atleta — vai substituir o nome de
-   exibição em tudo (elenco, escalação, votação, ranking, dupla de praia).
-   Também serve de identificador pra convite/notificação de dupla (item 3).
-3. **Estatísticas por jogador e destaques** (`match_player_stats` +
+1. **Estatísticas por jogador e destaques** (`match_player_stats` +
    `stat_definitions`, schema já pensado pra isso: `aggregation`,
    `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
    menos vazado no futebol; pontuador, aces, % de recepção no vôlei.
    MVP cobre futebol e vôlei, depois vôlei de praia. Esportes de dupla (beach
    tennis, futevôlei) entram depois do MVP e têm regra própria — ver detalhe
    abaixo.
-4. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
+2. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
    Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o
    nome da dupla (`Arena Goiás: Zé e Luís`, ou só o nome da dupla). Convite
    pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
    comissão só seleciona quais atletas participam (igual ao fluxo atual);
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
-   outro atleta pra formar dupla com ele — o apelido (item 1) funciona como
+   outro atleta pra formar dupla com ele — o apelido funciona como
    identificador pra mandar esse convite.
-5. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
+3. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
    classifica dos grupos — comum em campeonato amador de vôlei/futebol.
    Terreno já preparado (`GROUP_KNOCKOUT` exige tamanho de grupo par, então
    sempre dá pra dividir metade/metade), mas o desenho do fluxo em si ainda
    não foi feito.
-6. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+4. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
 
-Próxima migration livre é V9 (V3 login manual, V4 fix de `email`, V5
+Próxima migration livre é V10 (V3 login manual, V4 fix de `email`, V5
 campeonatos, V6 partida de campeonato, V7 sorteio liga/mata-mata, V8
-sorteio grupos + mata-mata).
+sorteio grupos + mata-mata, V9 apelido).
 
 ## Front-End Future Implementations
 

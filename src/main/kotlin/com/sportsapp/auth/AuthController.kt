@@ -71,6 +71,15 @@ class AuthController(private val authService: AuthService) {
     @PostMapping("/users/me/onboarding")
     fun onboarding(@Valid @RequestBody body: OnboardingRequest): UserProfileDto =
         authService.completeOnboarding(CurrentUser.id(), body)
+
+    /** PUT /api/v1/users/me/nickname — so pode ser chamado uma vez, ver AuthService.setNickname. */
+    @PutMapping("/users/me/nickname")
+    fun setNickname(@Valid @RequestBody body: SetNicknameRequest): UserProfileDto =
+        authService.setNickname(CurrentUser.id(), body.nickname)
+
+    /** GET /api/v1/users/search?q=... — substring case-insensitive em apelido/nome, so perfil PUBLIC. */
+    @GetMapping("/users/search")
+    fun search(@RequestParam q: String): List<UserSearchResultDto> = authService.searchUsers(q)
 }
 
 data class RefreshRequest(@field:NotBlank val refreshToken: String)

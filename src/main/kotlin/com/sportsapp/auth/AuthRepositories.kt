@@ -1,9 +1,11 @@
 package com.sportsapp.auth
 
+import com.sportsapp.auth.domain.ProfileVisibility
 import com.sportsapp.auth.domain.RefreshToken
 import com.sportsapp.auth.domain.User
 import com.sportsapp.auth.domain.UserVerificationToken
 import com.sportsapp.auth.domain.VerificationPurpose
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -17,6 +19,19 @@ interface UserRepository : JpaRepository<User, UUID> {
     /** Case-insensitive de proposito — mesma semantica do indice uq_users_email_lower (V4). */
     @Query("select u from User u where lower(u.email) = lower(:email)")
     fun findByEmail(@Param("email") email: String): User?
+
+    /** Case-insensitive — mesma semantica do indice uq_users_nickname_lower (V9). */
+    @Query("select u from User u where lower(u.nickname) = lower(:nickname)")
+    fun findByNickname(@Param("nickname") nickname: String): User?
+
+    /** Substring case-insensitive em apelido OU nome de exibicao. `q` ja vem com % / _ escapados. */
+    @Query(
+        "select u from User u where u.anonymizedAt is null and u.profileVisibility = :visibility " +
+            "and (lower(u.nickname) like lower(concat('%', :q, '%')) escape '\\' " +
+            "or lower(u.displayName) like lower(concat('%', :q, '%')) escape '\\') " +
+            "order by u.displayName"
+    )
+    fun search(@Param("q") q: String, @Param("visibility") visibility: ProfileVisibility, pageable: Pageable): List<User>
 }
 
 interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {

@@ -2,6 +2,7 @@ package com.sportsapp.match
 
 import com.sportsapp.auth.UserRepository
 import com.sportsapp.auth.domain.User
+import com.sportsapp.auth.domain.effectiveName
 import com.sportsapp.catalog.SportPositionRepository
 import com.sportsapp.catalog.SportRepository
 import com.sportsapp.championship.ChampionshipRosterEntryRepository
@@ -315,7 +316,7 @@ class MatchService(
     private fun toParticipantDto(p: MatchParticipant, u: User?, positionCode: String?) = MatchParticipantDto(
         userId = p.userId,
         teamId = p.teamId,
-        displayName = u?.displayName ?: "Atleta",
+        displayName = u?.effectiveName ?: "Atleta",
         lineupRole = p.lineupRole,
         absenceReason = p.absenceReason,
         positionCode = positionCode,

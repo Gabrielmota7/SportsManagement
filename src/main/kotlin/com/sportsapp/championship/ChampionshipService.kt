@@ -2,6 +2,7 @@ package com.sportsapp.championship
 
 import com.sportsapp.auth.UserRepository
 import com.sportsapp.auth.domain.User
+import com.sportsapp.auth.domain.effectiveName
 import com.sportsapp.catalog.SportPositionRepository
 import com.sportsapp.catalog.SportRepository
 import com.sportsapp.championship.domain.*
@@ -429,7 +430,7 @@ class ChampionshipService(
     )
 
     private fun toStaffDto(s: ChampionshipStaff, u: User?) = ChampionshipStaffDto(
-        userId = s.userId, displayName = u?.displayName ?: "Usuario", role = s.role, addedAt = s.addedAt,
+        userId = s.userId, displayName = u?.effectiveName ?: "Usuario", role = s.role, addedAt = s.addedAt,
     )
 
     private fun toEntryDto(e: ChampionshipTeamEntry, team: Team?, rosterCount: Int) = ChampionshipTeamEntryDto(
