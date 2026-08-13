@@ -9,6 +9,12 @@ projeto — endpoints, regras de negócio não óbvias, bugs reais já encontrad
 e corrigidos, e "Próximas fatias" com a fila priorizada. Este arquivo aqui é
 só operacional: como construir/testar e como a gente tem trabalhado.
 
+> **Frente atual: app mobile.** O backend está na Fase 0 concluída do
+> [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md) — leia esse documento antes
+> de mexer no app. Ele é auto-suficiente: inventário de endpoints, armadilhas
+> do backend que o cliente precisa respeitar (a do refresh é a mais séria),
+> arquitetura, rotas e tarefas por fase.
+
 ## Ambiente local: sem JDK 21 instalado
 
 O projeto exige `sourceCompatibility = 21` mas esta máquina não tem JDK 21
@@ -66,6 +72,23 @@ teste longas, relogar (`POST /auth/login`) em vez de reusar token velho.
 Usuários de teste já existentes no banco de dev (senha `senha1234` em todos):
 `adm.campeonato@example.com` (coach), `tecnico.b@example.com` (coach, dono
 de "Time do Tecnico B"). Reaproveitar em vez de recriar quando fizer sentido.
+
+## App mobile (`app/`) — NÃO usa Docker
+
+O backend precisa de Docker por causa do JDK 21; o app não. Node já está
+instalado (`v22.15.1`), roda direto:
+
+```bash
+cd app
+npm install
+npx expo start          # QR code -> Expo Go
+npx expo start --web    # navegador (usa o CORS configurado na Fase 0)
+npx tsc --noEmit        # checagem de tipos
+```
+
+O Gradle ignora `app/` — os dois projetos convivem no mesmo repo sem se
+tocar. **Celular não alcança `localhost`**: aponte `EXPO_PUBLIC_API_URL` pro
+IP LAN da máquina ou pra API deployada.
 
 ## Convenções do código (já estabelecidas, seguir sempre)
 
