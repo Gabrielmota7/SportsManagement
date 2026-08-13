@@ -73,6 +73,7 @@ class MatchService(
                 createdBy = actorId,
             )
         )
+        events.publishEvent(MatchScheduledEvent(match.id))
 
         return toDto(match, homeTeam, awayTeam)
     }
@@ -112,6 +113,7 @@ class MatchService(
                 createdBy = actorId,
             )
         )
+        events.publishEvent(MatchScheduledEvent(match.id))
 
         return toDto(match, homeTeam, awayTeam)
     }

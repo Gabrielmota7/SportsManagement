@@ -7,6 +7,7 @@ import com.sportsapp.match.MatchRepository
 import com.sportsapp.match.MatchService
 import com.sportsapp.match.domain.MatchStatus
 import com.sportsapp.team.TeamRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -23,6 +24,7 @@ class ChampionshipDrawService(
     private val matches: MatchRepository,
     private val matchService: MatchService,
     private val teams: TeamRepository,
+    private val events: ApplicationEventPublisher,
 ) {
 
     @Transactional
@@ -289,6 +291,7 @@ class ChampionshipDrawService(
             }
         }
 
+        events.publishEvent(ChampionshipKnockoutStartedEvent(championship.id))
         return DrawResultDto(championship.format, totalRounds, created)
     }
 

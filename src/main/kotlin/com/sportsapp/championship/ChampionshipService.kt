@@ -16,6 +16,7 @@ import com.sportsapp.team.domain.MembershipStatus
 import com.sportsapp.team.domain.Team
 import com.sportsapp.team.domain.TeamMember
 import com.sportsapp.team.domain.TeamMemberRole
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -34,6 +35,7 @@ class ChampionshipService(
     private val positions: SportPositionRepository,
     private val teamService: TeamService,
     private val matchService: MatchService,
+    private val events: ApplicationEventPublisher,
 ) {
     companion object {
         const val MAX_STAFF = 8
@@ -177,6 +179,7 @@ class ChampionshipService(
         } ?: ChampionshipTeamEntry(championshipId = championshipId, teamId = req.teamId, invitedBy = actorId)
 
         val saved = teamEntries.save(entry)
+        events.publishEvent(ChampionshipTeamInviteEvent(championshipId, req.teamId))
         return toEntryDto(saved, team, 0)
     }
 
@@ -200,6 +203,7 @@ class ChampionshipService(
         entry.respondedBy = actorId
         entry.respondedAt = Instant.now()
         val saved = teamEntries.save(entry)
+        events.publishEvent(ChampionshipTeamInviteRespondedEvent(championshipId, teamId, req.accept))
 
         val team = teams.findById(teamId).orElse(null)
         return toEntryDto(saved, team, 0)

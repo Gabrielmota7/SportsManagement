@@ -63,6 +63,10 @@ o schema é do Flyway, nunca do ORM.
 | GET | `/api/v1/championships/{id}/bracket` | Bearer | Chaveamento do mata-mata (`format = KNOCKOUT` ou `GROUP_KNOCKOUT`) |
 | POST | `/api/v1/championships/{id}/draw-knockout` | Bearer | Gera a fase final a partir da classificação dos grupos. Só `GROUP_KNOCKOUT`; idempotente (`409` se já gerada) |
 | GET | `/api/v1/championships/{id}/standings` | Bearer | Classificação por grupo. Só `GROUP_KNOCKOUT` |
+| POST | `/api/v1/users/me/devices` | Bearer | Registra/atualiza device (upsert por `fcmToken`) |
+| DELETE | `/api/v1/users/me/devices?fcmToken=...` | Bearer | Desregistra — token na query, não no path |
+| GET | `/api/v1/users/me/notification-preferences` | Bearer | Todos os tipos; sem linha no banco = habilitado |
+| PUT | `/api/v1/users/me/notification-preferences/{type}` | Bearer | Liga/desliga um tipo de notificação |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -288,15 +292,43 @@ total pelo intervalo (`(roundOffsetBase + toRound - 1) * interval`) —
 compilava e passava nos testes unitários, só apareceu com uma partida real
 de fase final gerada dias "depois" dos grupos.
 
+**Notificação push é stub (`PushSender`/`LoggingPushSender`), mesmo padrão
+do `EmailSender`** — só loga, não manda nada de verdade. Trocar por Firebase
+Admin SDK de verdade é implementar a interface e trocar o bean, zero mudança
+em quem chama. `notification_type` é `TEXT` livre no banco (não
+`CREATE TYPE ... ENUM` como os outros enums do projeto) — o `NotificationType`
+é só um enum Kotlin comum (`@Enumerated(EnumType.STRING)`, sem
+`@JdbcTypeCode(SqlTypes.NAMED_ENUM)`), então adicionar um tipo novo no
+futuro não pede migration.
+
+**`NotificationService` lê repositório de outro módulo direto, não o
+Service** — única exceção deliberada à convenção usual. Quem dispara
+notificação é um listener de sistema (`AFTER_COMMIT`), não uma requisição
+de usuário autenticado; os Services de time/campeonato fazem checagem de
+ator (`requireStaff` etc.) que não faz sentido nesse contexto, então ler
+repositório (só leitura) direto evita simular um "ator" que não existe.
+
+**5 eventos disparam push, cada um com `@Transactional(propagation =
+REQUIRES_NEW, readOnly = true)`** no método que resolve destinatário e
+envia — mesmo motivo já documentado pro `advanceFromMatch`/
+`maybeStartKnockoutPhase`: chamado de dentro de `AFTER_COMMIT`, onde
+reaproveitar a transação original é terreno minado mesmo só pra leitura.
+Ausência de linha em `notification_preferences` = notificação habilitada
+por padrão (evita semear uma linha por usuário x tipo).
+
+**`device` já existia sem efeito desde o primeiro commit** — o campo em
+`RegisterRequest`/`LoginRequest`/`GoogleAuthRequest` nunca foi lido. Agora
+`AuthService.buildAuthResponse` registra o device (upsert por `fcmToken` —
+se o token já pertencia a outro usuário, reatribui) quando `fcmToken` e
+`platform` vêm preenchidos.
+
 ## Próximas fatias
 
-1. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
-   já existem no schema, sem nenhum código ligado a elas ainda.
-2. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
+1. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
    recebe `userId` direto, sem endpoint de busca de pessoas. Junto entra
    **apelido** (`nickname`) no perfil do atleta — vai substituir o nome de
    exibição em tudo (elenco, escalação, votação, ranking, dupla de praia).
-   Também serve de identificador pra convite/notificação de dupla (item 4).
+   Também serve de identificador pra convite/notificação de dupla (item 3).
 3. **Estatísticas por jogador e destaques** (`match_player_stats` +
    `stat_definitions`, schema já pensado pra isso: `aggregation`,
    `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
@@ -310,7 +342,7 @@ de fase final gerada dias "depois" dos grupos.
    pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
    comissão só seleciona quais atletas participam (igual ao fluxo atual);
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
-   outro atleta pra formar dupla com ele — o apelido (item 2) funciona como
+   outro atleta pra formar dupla com ele — o apelido (item 1) funciona como
    identificador pra mandar esse convite.
 5. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
    classifica dos grupos — comum em campeonato amador de vôlei/futebol.

@@ -9,6 +9,7 @@ import com.sportsapp.auth.dto.*
 import com.sportsapp.common.AppProperties
 import com.sportsapp.common.EmailSender
 import com.sportsapp.common.Errors
+import com.sportsapp.notification.NotificationService
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,6 +27,7 @@ class AuthService(
     private val agePolicy: AgePolicy,
     private val passwordEncoder: PasswordEncoder,
     private val emailSender: EmailSender,
+    private val notificationService: NotificationService,
     private val props: AppProperties,
 ) {
 
@@ -62,7 +64,7 @@ class AuthService(
             identity.pictureUrl?.let { user.photoUrl = it }
         }
 
-        return buildAuthResponse(user, created = isNew, deviceLabel = request.device?.label)
+        return buildAuthResponse(user, created = isNew, device = request.device)
     }
 
     @Transactional
@@ -89,7 +91,7 @@ class AuthService(
         )
         issueVerificationToken(user, VerificationPurpose.EMAIL_VERIFICATION)
 
-        return buildAuthResponse(user, created = true, deviceLabel = request.device?.label)
+        return buildAuthResponse(user, created = true, device = request.device)
     }
 
     @Transactional
@@ -101,7 +103,7 @@ class AuthService(
         if (user == null || hash == null || user.isAnonymized || !passwordEncoder.matches(request.password, hash)) {
             throw Errors.unauthorized("INVALID_CREDENTIALS", "E-mail ou senha invalidos.")
         }
-        return buildAuthResponse(user, created = false, deviceLabel = request.device?.label)
+        return buildAuthResponse(user, created = false, device = request.device)
     }
 
     @Transactional
@@ -188,7 +190,7 @@ class AuthService(
             Errors.unauthorized("INVALID_REFRESH_TOKEN", "Sessao invalida.")
         }
 
-        val response = buildAuthResponse(user, created = false, deviceLabel = stored.deviceLabel)
+        val response = buildAuthResponse(user, created = false, device = DeviceInfo(label = stored.deviceLabel))
         stored.revokedAt = Instant.now()
         return response
     }
@@ -198,16 +200,19 @@ class AuthService(
         refreshTokens.revokeAllForUser(userId, Instant.now())
     }
 
-    private fun buildAuthResponse(user: User, created: Boolean, deviceLabel: String?): AuthResponse {
+    private fun buildAuthResponse(user: User, created: Boolean, device: DeviceInfo?): AuthResponse {
         val raw = jwt.generateRefreshToken()
         refreshTokens.save(
             RefreshToken(
                 userId = user.id,
                 tokenHash = jwt.hash(raw),
-                deviceLabel = deviceLabel,
+                deviceLabel = device?.label,
                 expiresAt = Instant.now().plus(props.jwt.refreshTokenTtl),
             )
         )
+        if (device?.fcmToken != null && device.platform != null) {
+            notificationService.registerDevice(user.id, device.fcmToken, device.platform)
+        }
         return AuthResponse(
             created = created,
             accessToken = jwt.issueAccessToken(user.id, user.isCoach, user.isAthlete),

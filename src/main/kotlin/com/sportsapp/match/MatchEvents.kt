@@ -12,3 +12,8 @@ data class MatchFinishedEvent(
     val championshipId: UUID?,
     val winnerTeamId: UUID?,
 )
+
+/** Publicado toda vez que uma partida e criada — manual, de liga, de grupo ou de mata-mata. */
+data class MatchScheduledEvent(
+    val matchId: UUID,
+)
