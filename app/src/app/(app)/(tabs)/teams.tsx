@@ -1,7 +1,9 @@
-import { FlatList, RefreshControl, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Screen } from "@/components/ui/Screen";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
 import { useTheme } from "@/lib/design/theme";
 import { useMyTeamsQuery } from "@/features/team/queries";
 
@@ -16,6 +18,11 @@ export default function TeamsScreen() {
         data={teams.data ?? []}
         keyExtractor={(item) => item.team.id}
         refreshControl={<RefreshControl refreshing={teams.isFetching} onRefresh={() => teams.refetch()} />}
+        ListHeaderComponent={
+          <View style={{ marginBottom: 12 }}>
+            <Button label="Criar time" onPress={() => router.push("/team/create")} />
+          </View>
+        }
         ListEmptyComponent={
           !teams.isLoading ? (
             <EmptyState
@@ -25,25 +32,27 @@ export default function TeamsScreen() {
           ) : null
         }
         renderItem={({ item }) => (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              backgroundColor: theme.colors.surface,
-              borderRadius: theme.radii.md,
-              padding: 14,
-              marginBottom: 10,
-            }}
-          >
-            <Avatar id={item.team.id} name={item.team.name} size={44} />
-            <View style={{ flex: 1 }}>
-              <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{item.team.name}</Text>
-              <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
-                {item.team.category} · {item.memberCount} membro{item.memberCount === 1 ? "" : "s"}
-              </Text>
+          <Pressable onPress={() => router.push(`/team/${item.team.id}`)}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                backgroundColor: theme.colors.surface,
+                borderRadius: theme.radii.md,
+                padding: 14,
+                marginBottom: 10,
+              }}
+            >
+              <Avatar id={item.team.id} name={item.team.name} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{item.team.name}</Text>
+                <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
+                  {item.team.category} · {item.memberCount} membro{item.memberCount === 1 ? "" : "s"}
+                </Text>
+              </View>
             </View>
-          </View>
+          </Pressable>
         )}
       />
     </Screen>

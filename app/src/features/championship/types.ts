@@ -24,3 +24,22 @@ export interface MyChampionshipDto {
   championship: ChampionshipDto;
   relation: ChampionshipRelation;
 }
+
+/** Espelha com.sportsapp.championship.dto.PendingChampionshipInviteDto. */
+export interface PendingChampionshipInviteDto {
+  championshipId: string;
+  championshipName: string;
+  invitedAt: string;
+}
+
+/** Espelha com.sportsapp.championship.dto.ChampionshipAwardDto. */
+export interface ChampionshipAwardDto {
+  id: string;
+  title: string;
+  statCode: string | null;
+  winnerUserId: string;
+  winnerDisplayName: string;
+  winnerTeamId: string;
+  winnerTeamName: string;
+  createdAt: string;
+}

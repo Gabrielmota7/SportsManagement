@@ -37,7 +37,13 @@ export default function ProfileScreen() {
       <InfoRow label="Papel" value={[user.isCoach && "Técnico", user.isAthlete && "Atleta"].filter(Boolean).join(" · ") || "—"} />
       <InfoRow label="Email verificado" value={user.emailVerified ? "Sim" : "Não"} />
 
-      <View style={{ marginTop: 32 }}>
+      {user.isAthlete ? (
+        <View style={{ marginTop: 20 }}>
+          <Button label="Ver meu perfil de carreira" variant="secondary" onPress={() => router.push(`/user/${user.id}`)} />
+        </View>
+      ) : null}
+
+      <View style={{ marginTop: 12 }}>
         <Button label="Sair" variant="danger" onPress={() => logout.mutate()} loading={logout.isPending} />
       </View>
     </Screen>

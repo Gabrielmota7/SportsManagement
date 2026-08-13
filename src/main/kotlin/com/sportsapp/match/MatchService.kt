@@ -342,6 +342,9 @@ class MatchService(
         homeScore = m.homeScore,
         awayScore = m.awayScore,
         winnerTeamId = m.winnerTeamId,
+        finishedAt = m.finishedAt,
+        votingStatus = m.votingStatus,
+        votingClosesAt = m.votingClosesAt,
         createdAt = m.createdAt,
     )
 

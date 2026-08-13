@@ -4,6 +4,7 @@ import com.sportsapp.match.domain.AbsenceReason
 import com.sportsapp.match.domain.LineupRole
 import com.sportsapp.match.domain.MatchKind
 import com.sportsapp.match.domain.MatchStatus
+import com.sportsapp.match.domain.VotingStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.*
 import java.time.Instant
@@ -33,6 +34,9 @@ data class MatchDto(
     val homeScore: Short?,
     val awayScore: Short?,
     val winnerTeamId: UUID?,
+    val finishedAt: Instant?,
+    val votingStatus: VotingStatus,
+    val votingClosesAt: Instant?,
     val createdAt: Instant,
 )
 

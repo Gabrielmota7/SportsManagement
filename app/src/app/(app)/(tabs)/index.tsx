@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Screen } from "@/components/ui/Screen";
@@ -8,15 +9,15 @@ import { useTheme } from "@/lib/design/theme";
 import { useSessionStore } from "@/lib/session/store";
 import { useAgendaQuery } from "@/features/match/queries";
 import { useMyTeamsQuery } from "@/features/team/queries";
+import { teamApi } from "@/features/team/api";
+import { teamKeys } from "@/features/team/queries";
 import { useMyChampionshipsQuery } from "@/features/championship/queries";
+import type { MyTeamDto } from "@/features/team/types";
 
 /**
  * Home é "o que preciso fazer agora", não uma lista de tudo (ver FRONTEND_PLAN.md,
- * item 1). Nesta fase (esqueleto) mostramos a composição básica dos sinais —
- * a priorização fina entra na Fase 2/3.
- *
- * Também é a tela que dispara 3 queries autenticadas de uma vez ao abrir —
- * o cenário exato que exercita o refresh single-flight (ver lib/http/refresh.ts).
+ * item 1). Também é a tela que dispara várias queries autenticadas de uma vez ao
+ * abrir — o cenário exato que exercita o refresh single-flight (lib/http/refresh.ts).
  */
 export default function HomeScreen() {
   const theme = useTheme();
@@ -33,6 +34,10 @@ export default function HomeScreen() {
   };
 
   const nextMatch = useMemo(() => agenda.data?.[0], [agenda.data]);
+  const openForVoting = useMemo(
+    () => (agenda.data ?? []).filter((m) => m.status === "FINISHED" && m.votingStatus === "OPEN"),
+    [agenda.data]
+  );
 
   return (
     <Screen>
@@ -61,14 +66,35 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
+        {openForVoting.length > 0 ? (
+          <Section title="Avalie a partida">
+            {openForVoting.map((m) => (
+              <Pressable key={m.id} onPress={() => router.push(`/match/${m.id}/votes`)}>
+                <View style={{ backgroundColor: theme.colors.surfaceAlt, borderRadius: theme.radii.md, padding: 14, marginBottom: 8 }}>
+                  <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>
+                    {m.homeTeamName} x {m.awayTeamName ?? "A definir"}
+                  </Text>
+                  <Text style={[theme.typography.caption, { color: theme.colors.textMuted, marginTop: 2 }]}>
+                    Toque para avaliar
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </Section>
+        ) : null}
+
+        <CommissionSection teams={teams.data ?? []} />
+
         <Section title="Próxima partida">
           {nextMatch ? (
-            <MatchRow
-              home={nextMatch.homeTeamName}
-              away={nextMatch.awayTeamName}
-              scheduledAt={nextMatch.scheduledAt}
-              location={nextMatch.location}
-            />
+            <Pressable onPress={() => router.push(`/match/${nextMatch.id}`)}>
+              <MatchRow
+                home={nextMatch.homeTeamName}
+                away={nextMatch.awayTeamName}
+                scheduledAt={nextMatch.scheduledAt}
+                location={nextMatch.location}
+              />
+            </Pressable>
           ) : (
             <EmptyState title="Nenhuma partida agendada" description="Partidas dos seus times aparecem aqui." />
           )}
@@ -77,11 +103,16 @@ export default function HomeScreen() {
         <Section title="Meus times">
           {teams.data && teams.data.length > 0 ? (
             teams.data.map((item) => (
-              <Row key={item.team.id} id={item.team.id} name={item.team.name} subtitle={roleLabel(item.role)} />
+              <Pressable key={item.team.id} onPress={() => router.push(`/team/${item.team.id}`)}>
+                <Row id={item.team.id} name={item.team.name} subtitle={roleLabel(item.role)} />
+              </Pressable>
             ))
           ) : (
             <EmptyState title="Você ainda não tem um time" description="Crie um time ou entre por convite." />
           )}
+          <Pressable onPress={() => router.push("/team/create")} style={{ marginTop: 4 }}>
+            <Text style={[theme.typography.caption, { color: theme.colors.primary }]}>+ Criar time</Text>
+          </Pressable>
         </Section>
 
         <Section title="Meus campeonatos">
@@ -100,6 +131,65 @@ export default function HomeScreen() {
         </Section>
       </ScrollView>
     </Screen>
+  );
+}
+
+/** Só aparece se o usuário for comissão de algum time — pendências agregadas por time. */
+function CommissionSection({ teams }: { teams: MyTeamDto[] }) {
+  const theme = useTheme();
+  const staffTeams = useMemo(() => teams.filter((t) => t.role === "HEAD_COACH" || t.role === "ASSISTANT_COACH"), [teams]);
+
+  const pendingQueries = useQueries({
+    queries: staffTeams.map((t) => ({
+      queryKey: teamKeys.pendingMembers(t.team.id),
+      queryFn: () => teamApi.pendingMembers(t.team.id),
+      enabled: staffTeams.length > 0,
+    })),
+  });
+  const inviteQueries = useQueries({
+    queries: staffTeams.map((t) => ({
+      queryKey: teamKeys.championshipInvites(t.team.id),
+      queryFn: () => teamApi.championshipInvites(t.team.id),
+      enabled: staffTeams.length > 0,
+    })),
+  });
+
+  const rows = staffTeams
+    .map((t, index) => {
+      const pendingCount = pendingQueries[index]?.data?.length ?? 0;
+      const inviteCount = inviteQueries[index]?.data?.length ?? 0;
+      return { team: t.team, total: pendingCount + inviteCount };
+    })
+    .filter((r) => r.total > 0);
+
+  if (staffTeams.length === 0 || rows.length === 0) return null;
+
+  return (
+    <Section title="Comissão">
+      {rows.map((r) => (
+        <Pressable key={r.team.id} onPress={() => router.push(`/team/${r.team.id}`)}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              backgroundColor: theme.colors.surface,
+              borderRadius: theme.radii.md,
+              padding: 12,
+              marginBottom: 8,
+            }}
+          >
+            <Avatar id={r.team.id} name={r.team.name} size={36} />
+            <View style={{ flex: 1 }}>
+              <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{r.team.name}</Text>
+              <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
+                {r.total} pendência{r.total === 1 ? "" : "s"}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+      ))}
+    </Section>
   );
 }
 

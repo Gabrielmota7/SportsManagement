@@ -38,6 +38,9 @@ interface TeamInviteRepository : JpaRepository<TeamInvite, UUID> {
     @Query("select i from TeamInvite i where i.tokenHash = :hash")
     fun findByTokenHashForUpdate(@Param("hash") hash: ByteArray): TeamInvite?
 
+    /** Leitura simples pro preview do convite — sem lock, nao consome o token. */
+    fun findByTokenHash(hash: ByteArray): TeamInvite?
+
     @Query("update TeamInvite i set i.revokedAt = :now where i.teamId = :teamId and i.revokedAt is null")
     @org.springframework.data.jpa.repository.Modifying
     fun revokeAllForTeam(@Param("teamId") teamId: UUID, @Param("now") now: Instant): Int

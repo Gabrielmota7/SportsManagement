@@ -3,6 +3,7 @@ package com.sportsapp.team
 import com.sportsapp.auth.JwtService
 import com.sportsapp.auth.UserRepository
 import com.sportsapp.catalog.SportPositionRepository
+import com.sportsapp.catalog.SportRepository
 import com.sportsapp.common.Errors
 import com.sportsapp.team.domain.*
 import com.sportsapp.team.dto.*
@@ -23,6 +24,7 @@ class InviteService(
     private val teams: TeamRepository,
     private val users: UserRepository,
     private val positions: SportPositionRepository,
+    private val sports: SportRepository,
     private val teamService: TeamService,
     private val hasher: JwtService,
     @Value("\${app.invite.base-url:https://app.sportsapp.com/i}") private val baseUrl: String,
@@ -58,6 +60,33 @@ class InviteService(
             expiresAt = invite.expiresAt,
             maxUses = invite.maxUses,
             requiresApproval = invite.requiresApproval,
+        )
+    }
+
+    /**
+     * Resolve token -> time sem consumir o convite (sem lock, sem redemption).
+     * O deep link so carrega o token; o app precisa saber de qual time e do
+     * nome antes de decidir se entra (tela de confirmacao).
+     */
+    @Transactional(readOnly = true)
+    fun preview(rawToken: String): InvitePreviewDto {
+        val invite = invites.findByTokenHash(hasher.hash(rawToken))
+            ?: throw Errors.unprocessable("INVALID_INVITE_TOKEN", "Convite invalido.")
+
+        invite.rejectionReason()?.let { reason ->
+            throw Errors.conflict(reason, "Este convite nao esta mais valido.")
+        }
+
+        val team = teams.findByIdAndDeletedAtIsNull(invite.teamId) ?: throw Errors.notFound("Equipe")
+        val sportCode = sports.findById(team.sportId).map { it.code }.orElse("UNKNOWN")
+
+        return InvitePreviewDto(
+            teamId = team.id,
+            teamName = team.name,
+            sportCode = sportCode,
+            logoUrl = team.logoUrl,
+            requiresApproval = invite.requiresApproval,
+            expiresAt = invite.expiresAt,
         )
     }
 

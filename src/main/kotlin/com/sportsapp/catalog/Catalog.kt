@@ -52,6 +52,7 @@ class StatDefinition(
 
 interface SportRepository : JpaRepository<Sport, Short> {
     fun findByCodeAndIsActiveTrue(code: String): Sport?
+    fun findByIsActiveTrueOrderByName(): List<Sport>
 }
 
 interface SportPositionRepository : JpaRepository<SportPosition, Int> {
@@ -60,6 +61,7 @@ interface SportPositionRepository : JpaRepository<SportPosition, Int> {
 
 interface AgeCategoryRepository : JpaRepository<AgeCategory, String> {
     fun findByCodeAndIsActiveTrue(code: String): AgeCategory?
+    fun findByIsActiveTrueOrderByLabel(): List<AgeCategory>
 }
 
 interface StatDefinitionRepository : JpaRepository<StatDefinition, Int> {

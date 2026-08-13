@@ -59,4 +59,28 @@ class TeamController(
     @GetMapping("/teams/{teamId}/achievements")
     fun achievements(@PathVariable teamId: UUID): List<TeamAchievementDto> =
         teamService.achievementsForTeam(teamId)
+
+    /**
+     * GET /api/v1/team-invites/{token}/preview — resolve o token do deep link
+     * pra time/nome antes do app decidir entrar. Nao consome o convite.
+     */
+    @GetMapping("/team-invites/{token}/preview")
+    fun previewInvite(@PathVariable token: String): InvitePreviewDto = inviteService.preview(token)
+
+    /** GET /api/v1/teams/{teamId}/members/pending — fila de aprovacao, staff-only. */
+    @GetMapping("/teams/{teamId}/members/pending")
+    fun pendingMembers(@PathVariable teamId: UUID): List<TeamMemberDto> =
+        teamService.listPendingMembers(teamId, CurrentUser.id())
+
+    /** POST /api/v1/teams/{teamId}/members/{userId}/approve — staff-only. */
+    @PostMapping("/teams/{teamId}/members/{userId}/approve")
+    fun approveMember(@PathVariable teamId: UUID, @PathVariable userId: UUID): TeamMemberDto =
+        teamService.approveMember(teamId, userId, CurrentUser.id())
+
+    /** POST /api/v1/teams/{teamId}/members/{userId}/reject — staff-only. */
+    @PostMapping("/teams/{teamId}/members/{userId}/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun rejectMember(@PathVariable teamId: UUID, @PathVariable userId: UUID) {
+        teamService.rejectMember(teamId, userId, CurrentUser.id())
+    }
 }

@@ -43,12 +43,16 @@ o schema é do Flyway, nunca do ORM.
 | POST | `/api/v1/teams` | Bearer | Criador vira `HEAD_COACH` |
 | GET | `/api/v1/teams/{id}` | Bearer | Lista de membros filtrada por privacidade |
 | POST | `/api/v1/teams/{id}/invite-link` | Bearer | Comissão técnica apenas |
+| GET | `/api/v1/team-invites/{token}/preview` | Bearer | Resolve token → time sem consumir o convite. Alimenta a tela do deep link |
 | POST | `/api/v1/teams/{id}/join` | Bearer | Idempotente. Token vai no body |
+| GET | `/api/v1/teams/{id}/members/pending` | Bearer | Fila de aprovação — comissão técnica apenas |
+| POST | `/api/v1/teams/{id}/members/{userId}/approve` | Bearer | `PENDING` → `ACTIVE`. `409` se não estiver pendente |
+| POST | `/api/v1/teams/{id}/members/{userId}/reject` | Bearer | `PENDING` → `REMOVED`. `409` se não estiver pendente |
 | POST | `/api/v1/teams/{id}/matches` | Bearer | Cria partida. Equipe da URL é a mandante |
 | GET | `/api/v1/teams/{id}/matches` | Bearer | Partidas onde a equipe é mandante ou visitante |
 | GET | `/api/v1/matches/{id}` | Bearer | Escalação só aparece para quem é da equipe |
 | PUT | `/api/v1/matches/{id}/lineup` | Bearer | Escalação e ausências. Só com partida `SCHEDULED` |
-| POST | `/api/v1/matches/{id}/finish` | Bearer | Placar final, marca a partida `FINISHED`. Abre a votação sozinha |
+| POST | `/api/v1/matches/{id}/finish` | Bearer | Placar final, marca a partida `FINISHED`. Abre a votação sozinha — `MatchDto` passa a expor `finishedAt`/`votingStatus`/`votingClosesAt` |
 | POST | `/api/v1/matches/{id}/votes` | Bearer | Voto de colega ou de técnico. Idempotente por votante+alvo |
 | GET | `/api/v1/matches/{id}/ratings` | Bearer | Resumo agregado por atleta. Nunca expõe voto individual |
 | POST | `/api/v1/championships` | Bearer | Criador vira `ADMIN`. Exige `isCoach` |
@@ -73,6 +77,8 @@ o schema é do Flyway, nunca do ORM.
 | DELETE | `/api/v1/users/me/devices?fcmToken=...` | Bearer | Desregistra — token na query, não no path |
 | GET | `/api/v1/users/me/notification-preferences` | Bearer | Todos os tipos; sem linha no banco = habilitado |
 | PUT | `/api/v1/users/me/notification-preferences/{type}` | Bearer | Liga/desliga um tipo de notificação |
+| GET | `/api/v1/sports` | Bearer | Lista de esportes ativos — alimenta o picker de criar time |
+| GET | `/api/v1/age-categories` | Bearer | Lista de categorias ativas — alimenta o picker de criar time |
 | GET | `/api/v1/sports/{sportCode}/stat-definitions` | Bearer | Estatísticas disponíveis pra esse esporte |
 | PUT | `/api/v1/matches/{id}/stats` | Bearer | Só partida `FINISHED`, só comissão de uma das equipes |
 | GET | `/api/v1/matches/{id}/stats` | Bearer | Só quem é membro de uma das equipes |
@@ -445,16 +451,42 @@ de fato inscrito no elenco daquele time nesse campeonato — sem isso, dá
 pra premiar qualquer `userId` em qualquer campeonato, mesmo sem relação
 nenhuma.
 
+**5 lacunas de backend achadas construindo a Fase 2 do app (vertical
+time/atleta)** — nenhuma exigiu migration, todas aditivas sobre schema já
+existente:
+- `GET /sports` e `GET /age-categories` nunca existiram como rota pública
+  (só uso interno via `findByCodeAndIsActiveTrue`) — sem eles a tela de
+  criar time não tinha como popular os pickers.
+- `MatchDto` não expunha `finishedAt`/`votingStatus`/`votingClosesAt`
+  mesmo esses campos existindo na entidade desde sempre — sem isso a tela
+  de votação não tinha como montar o countdown nem saber se a janela já
+  fechou.
+- Não existia como resolver token de convite → time antes de decidir
+  entrar. `GET /team-invites/{token}/preview` reusa o hash+lookup do
+  `join()` só que sem o `PESSIMISTIC_WRITE` (é leitura, não consome o
+  convite) — token no path, igual o próprio link de convite já funciona
+  (a regra "nunca token na URL" vale pro `POST /join`, não pro link).
+- `CreateInviteRequest.requiresApproval` já default `true` desde a fatia
+  de times, mas **nunca existiu endpoint pra listar nem aprovar
+  pendentes** — todo convite com aprovação obrigatória deixava o atleta
+  `PENDING` pra sempre. `GET .../members/pending` +
+  `POST .../approve|reject` fecham esse ciclo.
+- **Sem endpoint de busca/descoberta de time de terceiros** — criar
+  partida contra um time cadastrado (`awayTeamId`) não tem como buscar o
+  `id` do adversário. Decisão: a tela de criar partida usa só
+  `awayTeamName` (adversário avulso) por enquanto; desafiar time
+  cadastrado fica pra fatia futura junto de um endpoint de descoberta.
+
 ## Próximas fatias
 
-> **Foco atual: app mobile (React Native + Expo).** Fase 0 (backend) e Fase 1
-> (esqueleto do app: Expo Router, HTTP client com refresh single-flight,
-> auth/onboarding) estão prontas — ver `docs/FRONTEND_PLAN.md`. O teste mais
-> crítico da Fase 1 (várias queries expirando juntas disparando **um só**
-> refresh) foi verificado contra a API real, não só lido no código. As
-> próximas fases são do lado do app (vertical time/atleta, vertical
-> campeonato) e não geram fatia de backend, exceto o que estiver listado
-> abaixo como P1/P2 do plano.
+> **Foco atual: app mobile (React Native + Expo).** Fases 0, 1 e 2 estão
+> prontas — ver `docs/FRONTEND_PLAN.md`. Fase 2 entregou a vertical
+> time/atleta ponta a ponta (criar time → convite/deep link → aprovação →
+> partida → escalação → finalizar → votação → perfil de carreira),
+> verificada com dois usuários reais no browser contra a API local, não só
+> lida no código. Só falta a **vertical campeonato** (Fase 3) e polimento
+> de demo (Fase 4) — nenhuma das duas gera fatia de backend, exceto o que
+> estiver listado abaixo como P1/P2 do plano.
 
 Ainda pendentes do plano de front-end (P1/P2, nenhum bloqueante):
 paginação nas listas de partidas/leaderboard, filtrar leaderboard vazio no
@@ -483,6 +515,10 @@ deslogar).
    entregue nesta fatia) é o que dá valor pro atleta amador acumular
    trajeto num único app, e o convite direto é o que traz esse atleta pra
    dentro contando com esse histórico.
+4. **Busca/descoberta de time de terceiros** — hoje só dá pra achar um
+   time pelo `id` exato. Bloqueia "desafiar time cadastrado" na criação de
+   partida (Fase 2 do app usa só adversário avulso por nome) e qualquer
+   fluxo futuro de convite direto pra time.
 
 Próxima migration livre é V11 (V3 login manual, V4 fix de `email`, V5
 campeonatos, V6 partida de campeonato, V7 sorteio liga/mata-mata, V8

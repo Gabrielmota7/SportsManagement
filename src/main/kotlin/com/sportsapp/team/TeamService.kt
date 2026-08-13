@@ -13,6 +13,7 @@ import com.sportsapp.team.domain.*
 import com.sportsapp.team.dto.*
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 import java.util.UUID
 
 @Service
@@ -164,6 +165,39 @@ class TeamService(
                 createdAt = it.createdAt,
             )
         }
+    }
+
+    /** GET .../members/pending — fila de aprovacao, staff-only. */
+    @Transactional(readOnly = true)
+    fun listPendingMembers(teamId: UUID, actorId: UUID): List<TeamMemberDto> {
+        requireStaff(teamId, actorId)
+        val pending = members.findByTeamIdAndStatus(teamId, MembershipStatus.PENDING)
+        val userById = users.findAllById(pending.map { it.userId }).associateBy { it.id }
+        return pending.mapNotNull { m -> userById[m.userId]?.let { toMemberDto(m, it) } }
+    }
+
+    @Transactional
+    fun approveMember(teamId: UUID, userId: UUID, actorId: UUID): TeamMemberDto {
+        requireStaff(teamId, actorId)
+        val member = requirePendingMember(teamId, userId)
+        member.status = MembershipStatus.ACTIVE
+        return toMemberDto(member, users.findById(userId).orElse(null))
+    }
+
+    @Transactional
+    fun rejectMember(teamId: UUID, userId: UUID, actorId: UUID) {
+        requireStaff(teamId, actorId)
+        val member = requirePendingMember(teamId, userId)
+        member.status = MembershipStatus.REMOVED
+        member.leftAt = Instant.now()
+    }
+
+    private fun requirePendingMember(teamId: UUID, userId: UUID): TeamMember {
+        val member = members.findByTeamIdAndUserId(teamId, userId) ?: throw Errors.notFound("Membro")
+        if (member.status != MembershipStatus.PENDING) {
+            throw Errors.conflict("MEMBER_NOT_PENDING", "Este atleta nao esta aguardando aprovacao.")
+        }
+        return member
     }
 
     fun requireStaff(teamId: UUID, userId: UUID): TeamMember {

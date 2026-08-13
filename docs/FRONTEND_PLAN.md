@@ -11,7 +11,7 @@ não precisa reanalisar o backend pra começar. Complementa o
 |---|---|---|
 | **0** | Backend: rotas `/users/me/*`, fix da escalação, CORS, health check | ✅ **feito** (commit `15ac425`) |
 | **1** | Esqueleto do app: Expo + Router + HTTP + auth/onboarding | ✅ **feito** |
-| **2** | Vertical time/atleta: time → convite → partida → escalação → finalizar → votação → perfil | ⬜ |
+| **2** | Vertical time/atleta: time → convite → partida → escalação → finalizar → votação → perfil | ✅ **feito** |
 | **3** | Vertical campeonato: criar → times → sorteio → chaveamento/classificação → estatística → premiação | ⬜ |
 | **4** | Polimento de demo: estados vazios, skeletons, push, seed | ⬜ |
 
@@ -74,7 +74,9 @@ pela mensagem**.
 | POST | `/teams` | 409 `PLAN_LIMIT_REACHED` (limite 1 no plano free) |
 | GET | `/teams/{id}` | membros filtrados por privacidade; `viewerRole` |
 | POST | `/teams/{id}/invite-link` | devolve `url` + `deepLink` (token só aqui, 1x) |
+| GET | `/team-invites/{token}/preview` | resolve token → time sem consumir; token no path (igual o link) |
 | POST | `/teams/{id}/join` | **token no BODY**, nunca na URL |
+| GET | `/teams/{id}/members/pending` · POST `.../approve` · `.../reject` | fila de aprovação, staff-only, 409 se não pendente |
 | GET | `/teams/{id}/achievements` | colocações, só o sistema grava |
 | GET | `/teams/{id}/championship-invites` | convites pendentes do time |
 
@@ -86,7 +88,7 @@ pela mensagem**.
 | GET | `/teams/{id}/matches` | ordem descendente |
 | GET | `/matches/{id}` | `participants` null se você não é membro ativo |
 | PUT | `/matches/{id}/lineup` | lista inteira; só `SCHEDULED` |
-| POST | `/matches/{id}/finish` | placar; abre a votação sozinha |
+| POST | `/matches/{id}/finish` | placar; abre a votação sozinha. `MatchDto` traz `finishedAt`/`votingStatus`/`votingClosesAt` |
 | PUT/GET | `/matches/{id}/stats` | só depois de `FINISHED` |
 | POST | `/matches/{id}/votes` · GET `/ratings` | janela + quórum, ver abaixo |
 
@@ -108,8 +110,9 @@ pela mensagem**.
 | POST/GET | `/championships/{id}/awards` | só depois de `FINISHED` |
 
 ### Outros
-`GET /sports/{code}/stat-definitions` · `GET /users/{id}/profile` ·
-`POST|DELETE /users/me/devices` · `GET|PUT /users/me/notification-preferences`
+`GET /sports` · `GET /age-categories` · `GET /sports/{code}/stat-definitions` ·
+`GET /users/{id}/profile` · `POST|DELETE /users/me/devices` ·
+`GET|PUT /users/me/notification-preferences`
 
 ---
 
@@ -293,6 +296,45 @@ Home (agenda + pendências) · Meus times · criar time · detalhe com elenco ·
 gerar convite + compartilhar · entrar por deep link · criar partida ·
 escalação (segmentado Titular/Banco/Ausente) · finalizar com placar ·
 votação com countdown e quórum · perfil de carreira.
+
+**Feita e verificada** com dois usuários reais (técnico + atleta) no browser
+contra a API local — não só lida no código: cadastro → onboarding → criar
+time (`team/create.tsx`, pickers de esporte/categoria via `features/catalog`
+novo) → gerar convite (`team/[id]/invite.tsx`) → segundo usuário abre
+`/invite/{token}` (mesma rota do deep link `sportsapp://invite/{token}`) →
+preview do time → entra `PENDING` → técnico aprova pela fila em
+`team/[id]/roster.tsx` → `useMyTeamsQuery` e `useTeamDetailQuery` invalidam
+sozinhos, sem reload manual → cria partida avulsa
+(`team/[id]/create-match.tsx`) → escala os três membros no controle
+segmentado Titular/Banco/Ausente, testado o motivo obrigatório ao marcar
+Ausente (`match/[id]/lineup.tsx`) → finaliza com placar
+(`match/[id]/finish.tsx`) → Home destaca "Avalie a partida" sozinho porque
+`votingStatus` virou `OPEN` → vota como técnico em `match/[id]/votes.tsx`,
+confirma o countdown ("Faltam N dias") calculado de `votingClosesAt` e a
+mensagem de quórum pendente.
+
+A pesquisa (3 agentes Explore em paralelo lendo `team`/`match`/`voting`/
+`profile`/`catalog` por completo) achou **5 lacunas reais de backend**
+antes de codar — nenhuma pedia migration, todas resolvidas nesta mesma
+fatia (ver README, seção de decisões, pra detalhe de cada uma):
+`GET /sports`, `GET /age-categories`, `GET /team-invites/{token}/preview`,
+a fila de aprovação (`GET .../members/pending` +
+`POST .../approve|reject`), e os 3 campos que faltavam em `MatchDto`
+(`finishedAt`, `votingStatus`, `votingClosesAt`) — sem eles a tela de
+votação não tinha como montar o countdown.
+
+**Fora de escopo, decisão registrada**: criar partida contra time
+cadastrado (busca por `awayTeamId`) — não existe endpoint de
+busca/descoberta de time de terceiros. A tela usa só `awayTeamName`
+(adversário avulso) por enquanto. Abrir o deep link deslogado também fica
+de fora — o guard da raiz manda pro login e o token se perde, não há
+persistência do convite através do cadastro.
+
+Componentes novos reutilizáveis (`components/ui`): `ChipSelect` (picker de
+opção única — esporte/categoria/gênero na criação de time) e
+`SegmentedControl` (Titular/Banco/Ausente na escalação), ambos usados por
+padrões que já se repetiam 2-3 vezes antes de virar componente, não
+antecipados.
 
 ### Fase 3 — Vertical campeonato
 Criar (com `format`, `thirdPlaceMatch`) · convidar time / criar time avulso ·

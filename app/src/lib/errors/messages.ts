@@ -28,6 +28,17 @@ export const ERROR_MESSAGES: Record<string, string> = {
   WINNER_NOT_IN_ROSTER: "Esse atleta não está no elenco deste time.",
   QUERY_TOO_SHORT: "Digite pelo menos 2 caracteres para buscar.",
   UNAUTHENTICATED: "Sua sessão expirou. Faça login novamente.",
+  PROFILE_PRIVATE: "Este perfil é privado.",
+  INVALID_INVITE_TOKEN: "Este convite não é válido.",
+  MEMBER_NOT_PENDING: "Este atleta não está mais aguardando aprovação.",
+  MATCH_NOT_EDITABLE: "Só é possível editar a escalação antes da partida.",
+  MATCH_ALREADY_CLOSED: "Esta partida já foi encerrada.",
+  MATCH_NOT_FINISHED: "A partida ainda não terminou.",
+  NOT_TEAM_STAFF: "Apenas a comissão técnica pode fazer isso.",
+  NOT_TEAM_MEMBER: "Você não faz parte desta equipe.",
+  NOT_PARTICIPANT: "Este atleta não participou desta partida.",
+  JERSEY_TAKEN: "Esse número de camisa já está em uso.",
+  WINNER_REQUIRED: "Escolha quem venceu a partida.",
 };
 
 const FALLBACK_MESSAGE = "Algo deu errado. Tente novamente.";

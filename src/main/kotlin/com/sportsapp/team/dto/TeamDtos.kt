@@ -64,6 +64,16 @@ data class InviteDto(
     val requiresApproval: Boolean,
 )
 
+/** Devolvido pelo preview do convite — o suficiente pra decidir se entra, sem consumir o token. */
+data class InvitePreviewDto(
+    val teamId: UUID,
+    val teamName: String,
+    val sportCode: String,
+    val logoUrl: String?,
+    val requiresApproval: Boolean,
+    val expiresAt: Instant,
+)
+
 data class JoinTeamRequest(
     @field:NotBlank val inviteToken: String,
     @field:Min(0) @field:Max(99) val jerseyNumber: Short? = null,
