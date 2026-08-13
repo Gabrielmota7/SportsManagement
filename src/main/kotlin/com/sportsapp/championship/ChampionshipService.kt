@@ -56,10 +56,16 @@ class ChampionshipService(
         if (req.maxRosterSize < req.minRosterSize) {
             throw Errors.unprocessable("ROSTER_RANGE_INVALID", "O maximo de inscritos nao pode ser menor que o minimo.")
         }
-        if (req.doubleRoundRobin && req.format != ChampionshipFormat.LEAGUE) {
+        if (req.doubleRoundRobin && req.format == ChampionshipFormat.KNOCKOUT) {
             throw Errors.unprocessable(
                 "INVALID_FORMAT_OPTION",
-                "Ida e volta so faz sentido em campeonato de liga (pontos corridos).",
+                "Ida e volta nao faz sentido em campeonato de mata-mata puro.",
+            )
+        }
+        if (!req.autoStartKnockoutPhase && req.format != ChampionshipFormat.GROUP_KNOCKOUT) {
+            throw Errors.unprocessable(
+                "INVALID_FORMAT_OPTION",
+                "autoStartKnockoutPhase so faz sentido em campeonato de grupos + mata-mata.",
             )
         }
 
@@ -72,6 +78,7 @@ class ChampionshipService(
                 maxRosterSize = req.maxRosterSize,
                 format = req.format,
                 doubleRoundRobin = req.doubleRoundRobin,
+                autoStartKnockoutPhase = req.autoStartKnockoutPhase,
                 createdBy = actorId,
             )
         )
@@ -413,6 +420,7 @@ class ChampionshipService(
         id = c.id, name = c.name, sportCode = sportCode, logoUrl = c.logoUrl,
         minRosterSize = c.minRosterSize, maxRosterSize = c.maxRosterSize,
         format = c.format, doubleRoundRobin = c.doubleRoundRobin,
+        autoStartKnockoutPhase = c.autoStartKnockoutPhase,
         status = c.status, createdAt = c.createdAt,
     )
 

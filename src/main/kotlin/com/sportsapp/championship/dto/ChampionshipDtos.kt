@@ -16,8 +16,10 @@ data class CreateChampionshipRequest(
     @field:Min(1) val minRosterSize: Short,
     @field:Min(1) val maxRosterSize: Short,
     @field:NotNull val format: ChampionshipFormat,
-    /** So faz sentido com format = LEAGUE. */
+    /** So faz sentido com format = LEAGUE ou GROUP_KNOCKOUT. */
     val doubleRoundRobin: Boolean = false,
+    /** So faz sentido com format = GROUP_KNOCKOUT. */
+    val autoStartKnockoutPhase: Boolean = true,
 )
 
 data class ChampionshipDto(
@@ -29,6 +31,7 @@ data class ChampionshipDto(
     val maxRosterSize: Short,
     val format: ChampionshipFormat,
     val doubleRoundRobin: Boolean,
+    val autoStartKnockoutPhase: Boolean,
     val status: ChampionshipStatus,
     val createdAt: Instant,
 )
@@ -100,6 +103,9 @@ data class CreateChampionshipMatchRequest(
 data class TriggerDrawRequest(
     @field:NotNull @field:Future val startDate: Instant,
     @field:Min(1) val roundIntervalDays: Int = 7,
+    /** Obrigatorios so quando format = GROUP_KNOCKOUT. */
+    @field:Min(1) val groupCount: Int? = null,
+    @field:Min(1) val qualifiersPerGroup: Int? = null,
 )
 
 data class DrawResultDto(
@@ -121,4 +127,22 @@ data class BracketEntryDto(
 data class BracketDto(
     val totalRounds: Int,
     val entries: List<BracketEntryDto>,
+)
+
+data class StandingRowDto(
+    val teamId: UUID,
+    val teamName: String,
+    val played: Int,
+    val won: Int,
+    val drawn: Int,
+    val lost: Int,
+    val goalsFor: Int,
+    val goalsAgainst: Int,
+    val goalDiff: Int,
+    val points: Int,
+)
+
+data class GroupStandingsDto(
+    val groupIndex: Short,
+    val rows: List<StandingRowDto>,
 )

@@ -109,7 +109,20 @@ class ChampionshipController(
         @Valid @RequestBody body: TriggerDrawRequest,
     ): DrawResultDto = drawService.draw(id, CurrentUser.id(), body)
 
-    /** GET /api/v1/championships/{id}/bracket — so campeonato KNOCKOUT */
+    /** GET /api/v1/championships/{id}/bracket — so campeonato KNOCKOUT ou GROUP_KNOCKOUT */
     @GetMapping("/championships/{id}/bracket")
     fun bracket(@PathVariable id: UUID): BracketDto = drawService.bracket(id)
+
+    /**
+     * POST /api/v1/championships/{id}/draw-knockout — gera a fase final a partir da
+     * classificacao dos grupos. Sempre disponivel (inofensivo com autoStartKnockoutPhase
+     * ligado, por causa da guarda de KNOCKOUT_ALREADY_STARTED); e o unico jeito de avancar
+     * quando autoStartKnockoutPhase = false.
+     */
+    @PostMapping("/championships/{id}/draw-knockout")
+    fun drawKnockout(@PathVariable id: UUID): DrawResultDto = drawService.startKnockoutPhase(id, CurrentUser.id())
+
+    /** GET /api/v1/championships/{id}/standings — so campeonato GROUP_KNOCKOUT */
+    @GetMapping("/championships/{id}/standings")
+    fun standings(@PathVariable id: UUID): List<GroupStandingsDto> = drawService.groupStandings(id)
 }

@@ -23,6 +23,9 @@ interface ChampionshipTeamEntryRepository : JpaRepository<ChampionshipTeamEntry,
 
     /** Convites pendentes de um time — substitui notificacao push por enquanto. */
     fun findByTeamIdAndStatus(teamId: UUID, status: ChampionshipTeamStatus): List<ChampionshipTeamEntry>
+
+    /** So preenchido apos o sorteio de um campeonato GROUP_KNOCKOUT. */
+    fun findByChampionshipIdAndGroupIndex(championshipId: UUID, groupIndex: Short): List<ChampionshipTeamEntry>
 }
 
 interface ChampionshipRosterEntryRepository : JpaRepository<ChampionshipRosterEntry, UUID> {
@@ -42,4 +45,5 @@ interface ChampionshipBracketEntryRepository : JpaRepository<ChampionshipBracket
     fun findByChampionshipIdAndRoundAndPosition(championshipId: UUID, round: Short, position: Short): ChampionshipBracketEntry?
     fun findByChampionshipIdOrderByRoundAscPositionAsc(championshipId: UUID): List<ChampionshipBracketEntry>
     fun findByMatchId(matchId: UUID): ChampionshipBracketEntry?
+    fun existsByChampionshipId(championshipId: UUID): Boolean
 }

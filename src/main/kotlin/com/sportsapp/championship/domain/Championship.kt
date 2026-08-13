@@ -9,7 +9,7 @@ import java.util.UUID
 enum class ChampionshipRole { ADMIN, MODERATOR }
 enum class ChampionshipTeamStatus { PENDING, ACCEPTED, DECLINED, REVOKED }
 enum class ChampionshipStatus { REGISTRATION, IN_PROGRESS, FINISHED }
-enum class ChampionshipFormat { LEAGUE, KNOCKOUT }
+enum class ChampionshipFormat { LEAGUE, KNOCKOUT, GROUP_KNOCKOUT }
 
 @Entity
 @Table(name = "championships")
@@ -24,8 +24,15 @@ class Championship(
 
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false) var format: ChampionshipFormat = ChampionshipFormat.LEAGUE,
-    /** So faz sentido com format = LEAGUE (ida e volta). */
+    /** So faz sentido com format = LEAGUE ou GROUP_KNOCKOUT (ida e volta). */
     @Column(name = "double_round_robin", nullable = false) var doubleRoundRobin: Boolean = false,
+
+    /** So faz sentido com format = GROUP_KNOCKOUT. */
+    @Column(name = "auto_start_knockout_phase", nullable = false) var autoStartKnockoutPhase: Boolean = true,
+    /** Gravado no sorteio de grupos, reusado quando a fase final eh gerada. */
+    @Column(name = "qualifiers_per_group") var qualifiersPerGroup: Short? = null,
+    /** Gravado quando a fase final (mata-mata) eh construida — ver ChampionshipDrawService.buildBracket. */
+    @Column(name = "knockout_round_offset") var knockoutRoundOffset: Short? = null,
 
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false) var status: ChampionshipStatus = ChampionshipStatus.REGISTRATION,
@@ -70,6 +77,10 @@ class ChampionshipTeamEntry(
     @Column(name = "responded_by") var respondedBy: UUID? = null,
     @Column(name = "responded_at") var respondedAt: Instant? = null,
     @Column(name = "created_at", nullable = false) var createdAt: Instant = Instant.now(),
+
+    /** Preenchidos no sorteio, so quando o campeonato eh GROUP_KNOCKOUT. */
+    @Column(name = "group_index") var groupIndex: Short? = null,
+    @Column(name = "draw_order") var drawOrder: Short? = null,
 )
 
 @Entity

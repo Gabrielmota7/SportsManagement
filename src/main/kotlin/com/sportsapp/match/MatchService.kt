@@ -92,6 +92,7 @@ class MatchService(
         location: String?,
         round: Short? = null,
         requiresWinner: Boolean = false,
+        groupIndex: Short? = null,
     ): MatchDto {
         val homeTeam = teams.findById(homeTeamId).orElse(null)
         val awayTeam = teams.findById(awayTeamId).orElse(null)
@@ -107,6 +108,7 @@ class MatchService(
                 location = location?.trim(),
                 round = round,
                 requiresWinner = requiresWinner,
+                groupIndex = groupIndex,
                 createdBy = actorId,
             )
         )
@@ -294,6 +296,7 @@ class MatchService(
         kind = m.kind,
         championshipId = m.championshipId,
         round = m.round,
+        groupIndex = m.groupIndex,
         homeTeamId = m.homeTeamId,
         homeTeamName = homeTeam?.name ?: "Equipe",
         awayTeamId = m.awayTeamId,

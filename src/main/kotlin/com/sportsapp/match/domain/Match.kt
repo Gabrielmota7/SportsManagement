@@ -36,10 +36,12 @@ class Match(
     @Column(name = "away_score") var awayScore: Short? = null,
     @Column(name = "finished_at") var finishedAt: Instant? = null,
 
-    /** Rodada da liga ou fase do mata-mata. Null em amistoso. */
+    /** Rodada da liga, do grupo ou do mata-mata. Null em amistoso. */
     var round: Short? = null,
     @Column(name = "requires_winner", nullable = false) var requiresWinner: Boolean = false,
     @Column(name = "winner_team_id") var winnerTeamId: UUID? = null,
+    /** Preenchido so em partida de fase de grupos (format GROUP_KNOCKOUT). */
+    @Column(name = "group_index") var groupIndex: Short? = null,
 
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "voting_status", nullable = false) var votingStatus: VotingStatus = VotingStatus.NOT_OPEN,

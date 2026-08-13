@@ -5,6 +5,7 @@ import com.sportsapp.championship.dto.*
 import com.sportsapp.common.Errors
 import com.sportsapp.match.MatchRepository
 import com.sportsapp.match.MatchService
+import com.sportsapp.match.domain.MatchStatus
 import com.sportsapp.team.TeamRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
@@ -53,7 +54,90 @@ class ChampionshipDrawService(
         return when (championship.format) {
             ChampionshipFormat.LEAGUE -> generateLeague(championship, acceptedTeamIds, actorId, req)
             ChampionshipFormat.KNOCKOUT -> generateKnockout(championship, acceptedTeamIds, actorId, req)
+            ChampionshipFormat.GROUP_KNOCKOUT -> generateGroupKnockout(championship, acceptedTeamIds, actorId, req)
         }
+    }
+
+    private fun generateLeague(
+        championship: Championship,
+        teamIds: List<UUID>,
+        actorId: UUID,
+        req: TriggerDrawRequest,
+    ): DrawResultDto {
+        val (totalRounds, created) = playRoundRobin(championship, teamIds, actorId, req, groupIndex = null, roundOffsetBase = 0)
+        return DrawResultDto(championship.format, totalRounds, created)
+    }
+
+    /**
+     * Divide as equipes aceitas em `req.groupCount` grupos de tamanho igual
+     * (validado par — decisao de produto: deixa o terreno pronto pra series
+     * ouro/prata/bronze no futuro, sem grupo quebrado no meio). O mesmo
+     * embaralhamento que define os grupos vira o drawOrder de cada equipe,
+     * usado como desempate final na classificacao. Cada grupo roda como uma
+     * mini-liga (playRoundRobin); a fase final so eh gerada mais tarde,
+     * quando os grupos terminam (ver startKnockoutPhase/maybeStartKnockoutPhase).
+     */
+    private fun generateGroupKnockout(
+        championship: Championship,
+        acceptedTeamIds: List<UUID>,
+        actorId: UUID,
+        req: TriggerDrawRequest,
+    ): DrawResultDto {
+        val groupCount = req.groupCount
+        val qualifiersPerGroup = req.qualifiersPerGroup
+        if (groupCount == null || qualifiersPerGroup == null) {
+            throw Errors.unprocessable(
+                "MISSING_GROUP_CONFIG",
+                "Informe groupCount e qualifiersPerGroup pra sortear a fase de grupos.",
+            )
+        }
+        if (acceptedTeamIds.size % groupCount != 0) {
+            throw Errors.unprocessable(
+                "INVALID_GROUP_COUNT",
+                "O numero de equipes precisa ser divisivel pelo numero de grupos.",
+            )
+        }
+        val groupSize = acceptedTeamIds.size / groupCount
+        if (groupSize % 2 != 0) {
+            throw Errors.unprocessable(
+                "GROUP_SIZE_MUST_BE_EVEN",
+                "Cada grupo precisa ter um numero par de equipes.",
+            )
+        }
+        if (qualifiersPerGroup < 1 || qualifiersPerGroup > groupSize || groupCount * qualifiersPerGroup < 2) {
+            throw Errors.unprocessable(
+                "INVALID_QUALIFIERS_PER_GROUP",
+                "Numero de classificados por grupo invalido pra esse tamanho de grupo.",
+            )
+        }
+
+        championship.qualifiersPerGroup = qualifiersPerGroup.toShort()
+        championships.save(championship)
+
+        // Um unico embaralhamento serve pra duas coisas: distribuicao nos
+        // grupos (indice i cai no grupo i % groupCount) e o drawOrder de
+        // desempate — grupos ficam com o mesmo tamanho ja validado acima.
+        val shuffled = acceptedTeamIds.shuffled()
+        val entryByTeam = teamEntries.findByChampionshipId(championship.id).associateBy { it.teamId }
+        shuffled.forEachIndexed { index, teamId ->
+            val entry = entryByTeam[teamId] ?: return@forEachIndexed
+            entry.drawOrder = index.toShort()
+            entry.groupIndex = (index % groupCount).toShort()
+            teamEntries.save(entry)
+        }
+
+        var totalRounds = 0
+        var created = 0
+        for (g in 0 until groupCount) {
+            val groupTeamIds = shuffled.filterIndexed { index, _ -> index % groupCount == g }
+            val (rounds, matchesCreated) = playRoundRobin(
+                championship, groupTeamIds, actorId, req, groupIndex = g.toShort(), roundOffsetBase = 0,
+            )
+            totalRounds = rounds
+            created += matchesCreated
+        }
+
+        return DrawResultDto(championship.format, totalRounds, created)
     }
 
     /**
@@ -61,13 +145,20 @@ class ChampionshipDrawService(
      * ficticio se o numero for impar, e roda N-1 rodadas fixando o primeiro
      * time e girando os demais — cada time joga contra todos os outros
      * exatamente uma vez. Ida e volta reusa as mesmas duplas com mando invertido.
+     *
+     * groupIndex marca as partidas como de fase de grupos (null = liga
+     * inteira, sem grupo). roundOffsetBase desloca a data de inicio — usado
+     * quando essa rodada roda depois de outra fase do mesmo campeonato (nao
+     * usado aqui ainda, mas mantido simetrico com buildBracket).
      */
-    private fun generateLeague(
+    private fun playRoundRobin(
         championship: Championship,
         teamIds: List<UUID>,
         actorId: UUID,
         req: TriggerDrawRequest,
-    ): DrawResultDto {
+        groupIndex: Short?,
+        roundOffsetBase: Int,
+    ): Pair<Int, Int> {
         val shuffled: MutableList<UUID?> = teamIds.shuffled().toMutableList()
         if (shuffled.size % 2 != 0) shuffled.add(null)
         val n = shuffled.size
@@ -97,10 +188,11 @@ class ChampionshipDrawService(
                     homeTeamId = home,
                     awayTeamId = away,
                     actorId = actorId,
-                    scheduledAt = req.startDate.plus(Duration.ofDays(roundOffset.toLong() * req.roundIntervalDays)),
+                    scheduledAt = req.startDate.plus(Duration.ofDays((roundOffsetBase + roundOffset).toLong() * req.roundIntervalDays)),
                     location = null,
                     round = (roundOffset + 1).toShort(),
                     requiresWinner = false,
+                    groupIndex = groupIndex,
                 )
                 created++
             }
@@ -113,28 +205,47 @@ class ChampionshipDrawService(
             totalRounds += roundsPerLeg
         }
 
-        return DrawResultDto(championship.format, totalRounds, created)
+        return totalRounds to created
     }
+
+    private fun generateKnockout(
+        championship: Championship,
+        teamIds: List<UUID>,
+        actorId: UUID,
+        req: TriggerDrawRequest,
+    ): DrawResultDto = buildBracket(championship, teamIds.shuffled(), actorId, req, roundOffsetBase = 0)
 
     /**
      * bracketSize = proxima potencia de 2 >= N; byes = bracketSize - N (nunca
      * >= bracketSize/2, entao nenhuma posicao da rodada 2 recebe dois byes).
      * Rodada 1 nasce com todas as posicoes; times com bye avancam na hora
      * (advance sincrono); as demais rodadas nascem vazias.
+     *
+     * orderedTeamIds decide o seeding: mata-mata puro passa a lista ja
+     * embaralhada (aleatorio); a fase final pos-grupos passa a lista ja
+     * ranqueada pela classificacao geral (1o colocado na posicao 0, ultimo
+     * classificado na ultima), sem embaralhar de novo. Como o bye cai sempre
+     * na ponta que sobra do par (posicao i pareia com bracketSize-1-i),
+     * manter a ordem ranqueada faz quem se classificou melhor levar o bye —
+     * seeding padrao de chaveamento, sem logica extra.
      */
-    private fun generateKnockout(
+    private fun buildBracket(
         championship: Championship,
-        teamIds: List<UUID>,
+        orderedTeamIds: List<UUID>,
         actorId: UUID,
         req: TriggerDrawRequest,
+        roundOffsetBase: Int,
     ): DrawResultDto {
-        val n = teamIds.size
+        championship.knockoutRoundOffset = roundOffsetBase.toShort()
+        championships.save(championship)
+
+        val n = orderedTeamIds.size
         var bracketSize = 1
         while (bracketSize < n) bracketSize *= 2
         val byes = bracketSize - n
         val totalRounds = Integer.numberOfTrailingZeros(bracketSize)
 
-        val slots: List<UUID?> = (teamIds.shuffled() + List(byes) { null }).shuffled()
+        val slots: List<UUID?> = orderedTeamIds + List(byes) { null }
 
         var roundSize = bracketSize / 2
         for (round in 1..totalRounds) {
@@ -148,8 +259,8 @@ class ChampionshipDrawService(
 
         var created = 0
         for (i in 0 until bracketSize / 2) {
-            val home = slots[2 * i]
-            val away = slots[2 * i + 1]
+            val home = slots[i]
+            val away = slots[bracketSize - 1 - i]
             val entry = bracketEntries.findByChampionshipIdAndRoundAndPosition(championship.id, 1, i.toShort())!!
             entry.homeTeamId = home
             entry.awayTeamId = away
@@ -161,7 +272,7 @@ class ChampionshipDrawService(
                     homeTeamId = home,
                     awayTeamId = away,
                     actorId = actorId,
-                    scheduledAt = req.startDate,
+                    scheduledAt = req.startDate.plus(Duration.ofDays(roundOffsetBase.toLong() * req.roundIntervalDays)),
                     location = null,
                     round = 1,
                     requiresWinner = true,
@@ -194,7 +305,7 @@ class ChampionshipDrawService(
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun advanceFromMatch(championshipId: UUID, matchId: UUID, winnerTeamId: UUID) {
-        val entry = bracketEntries.findByMatchId(matchId) ?: return // nao e partida de chaveamento (ex: liga)
+        val entry = bracketEntries.findByMatchId(matchId) ?: return // nao e partida de chaveamento (ex: liga/grupo)
         advance(championshipId, entry.round, entry.position, winnerTeamId)
     }
 
@@ -210,7 +321,8 @@ class ChampionshipDrawService(
             val championship = championships.findById(championshipId).orElseThrow { Errors.notFound("Campeonato") }
             val startDate = championship.drawStartDate ?: Instant.now()
             val interval = (championship.roundIntervalDays ?: 7).toLong()
-            val scheduledAt = startDate.plus(Duration.ofDays((toRound - 1) * interval))
+            val roundOffsetBase = (championship.knockoutRoundOffset ?: 0).toLong()
+            val scheduledAt = startDate.plus(Duration.ofDays((roundOffsetBase + toRound - 1) * interval))
 
             val match = matchService.createChampionshipMatch(
                 championshipId = championshipId,
@@ -228,10 +340,162 @@ class ChampionshipDrawService(
         bracketEntries.save(entry)
     }
 
+    /** Chamado tanto pelo endpoint manual quanto (indiretamente) pelo listener automatico. */
+    @Transactional
+    fun startKnockoutPhase(championshipId: UUID, actorId: UUID): DrawResultDto {
+        val championship = championships.findByIdAndDeletedAtIsNull(championshipId) ?: throw Errors.notFound("Campeonato")
+        championshipService.requireStaff(championshipId, actorId)
+
+        if (championship.format != ChampionshipFormat.GROUP_KNOCKOUT) {
+            throw Errors.unprocessable("NOT_A_GROUP_KNOCKOUT_CHAMPIONSHIP", "Este campeonato nao tem fase de grupos.")
+        }
+        if (bracketEntries.existsByChampionshipId(championshipId)) {
+            throw Errors.conflict("KNOCKOUT_ALREADY_STARTED", "A fase final ja foi gerada.")
+        }
+        if (!matches.existsByChampionshipIdAndGroupIndexIsNotNull(championshipId)) {
+            throw Errors.conflict("GROUP_STAGE_NOT_DRAWN", "Sorteie a fase de grupos antes de iniciar o mata-mata.")
+        }
+        if (matches.countByChampionshipIdAndGroupIndexIsNotNullAndStatusNot(championshipId, MatchStatus.FINISHED) > 0) {
+            throw Errors.conflict("GROUP_STAGE_NOT_FINISHED", "Ainda tem partida de fase de grupos nao finalizada.")
+        }
+
+        return buildKnockoutPhaseFromGroups(championship, actorId)
+    }
+
+    /**
+     * Disparado pelo ChampionshipBracketListener a cada partida de grupo que termina —
+     * so faz alguma coisa se autoStartKnockoutPhase estiver ligado e essa tiver sido
+     * mesmo a ultima. REQUIRES_NEW pelo mesmo motivo de advanceFromMatch (AFTER_COMMIT).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun maybeStartKnockoutPhase(championshipId: UUID) {
+        val championship = championships.findByIdAndDeletedAtIsNull(championshipId) ?: return
+        if (championship.format != ChampionshipFormat.GROUP_KNOCKOUT || !championship.autoStartKnockoutPhase) return
+        if (bracketEntries.existsByChampionshipId(championshipId)) return
+        if (!matches.existsByChampionshipIdAndGroupIndexIsNotNull(championshipId)) return
+        if (matches.countByChampionshipIdAndGroupIndexIsNotNullAndStatusNot(championshipId, MatchStatus.FINISHED) > 0) return
+
+        buildKnockoutPhaseFromGroups(championship, championship.createdBy)
+    }
+
+    private fun buildKnockoutPhaseFromGroups(championship: Championship, actorId: UUID): DrawResultDto {
+        val qualifiersPerGroup = championship.qualifiersPerGroup?.toInt() ?: 0
+        val groupIndexes = teamEntries.findByChampionshipId(championship.id).mapNotNull { it.groupIndex }.distinct().sorted()
+
+        // "Classificacao geral": junta os classificados de todos os grupos numa
+        // lista so e reordena pelos mesmos criterios de desempate — 1o geral vai
+        // pra posicao 0 (pega o bye se sobrar; ve buildBracket), ultimo pra ponta.
+        val rankedTeamIds = groupIndexes
+            .flatMap { g -> standingsInternal(championship.id, g).take(qualifiersPerGroup) }
+            .sortedWith(
+                compareByDescending<StandingRow> { it.points }
+                    .thenByDescending { it.goalDiff }
+                    .thenByDescending { it.goalsFor }
+                    .thenBy { it.drawOrder }
+            )
+            .map { it.teamId }
+
+        val groupMatches = matches.findByChampionshipIdOrderByScheduledAtDesc(championship.id).filter { it.groupIndex != null }
+        val roundOffsetBase = groupMatches.maxOfOrNull { it.round?.toInt() ?: 0 } ?: 0
+
+        val req = TriggerDrawRequest(
+            startDate = championship.drawStartDate ?: Instant.now(),
+            roundIntervalDays = (championship.roundIntervalDays ?: 7).toInt(),
+        )
+        return buildBracket(championship, rankedTeamIds, actorId, req, roundOffsetBase)
+    }
+
+    @Transactional(readOnly = true)
+    fun groupStandings(championshipId: UUID): List<GroupStandingsDto> {
+        val championship = championships.findByIdAndDeletedAtIsNull(championshipId) ?: throw Errors.notFound("Campeonato")
+        if (championship.format != ChampionshipFormat.GROUP_KNOCKOUT) {
+            throw Errors.unprocessable("NOT_A_GROUP_KNOCKOUT_CHAMPIONSHIP", "Este campeonato nao tem fase de grupos.")
+        }
+        val groupIndexes = teamEntries.findByChampionshipId(championshipId).mapNotNull { it.groupIndex }.distinct().sorted()
+        return groupIndexes.map { g ->
+            GroupStandingsDto(
+                groupIndex = g,
+                rows = standingsInternal(championshipId, g).map {
+                    StandingRowDto(
+                        teamId = it.teamId, teamName = it.teamName,
+                        played = it.played, won = it.won, drawn = it.drawn, lost = it.lost,
+                        goalsFor = it.goalsFor, goalsAgainst = it.goalsAgainst, goalDiff = it.goalDiff,
+                        points = it.points,
+                    )
+                },
+            )
+        }
+    }
+
+    private class StatsAccumulator {
+        var played = 0
+        var won = 0
+        var drawn = 0
+        var lost = 0
+        var goalsFor = 0
+        var goalsAgainst = 0
+    }
+
+    private data class StandingRow(
+        val teamId: UUID,
+        val teamName: String,
+        val played: Int,
+        val won: Int,
+        val drawn: Int,
+        val lost: Int,
+        val goalsFor: Int,
+        val goalsAgainst: Int,
+        val points: Int,
+        val drawOrder: Int,
+    ) {
+        val goalDiff get() = goalsFor - goalsAgainst
+    }
+
+    /** Pontos: vitoria=3, empate=1, derrota=0. Desempate: saldo > gols marcados > ordem do sorteio. */
+    private fun standingsInternal(championshipId: UUID, groupIndex: Short): List<StandingRow> {
+        val groupTeamEntries = teamEntries.findByChampionshipIdAndGroupIndex(championshipId, groupIndex)
+        val teamById = teams.findAllById(groupTeamEntries.map { it.teamId }).associateBy { it.id }
+        val finished = matches.findByChampionshipIdAndGroupIndexAndStatus(championshipId, groupIndex, MatchStatus.FINISHED)
+
+        val stats = groupTeamEntries.associate { it.teamId to StatsAccumulator() }
+        finished.forEach { m ->
+            val awayId = m.awayTeamId ?: return@forEach
+            val homeStats = stats[m.homeTeamId] ?: return@forEach
+            val awayStats = stats[awayId] ?: return@forEach
+            val hs = (m.homeScore ?: 0).toInt()
+            val aws = (m.awayScore ?: 0).toInt()
+
+            homeStats.played++; homeStats.goalsFor += hs; homeStats.goalsAgainst += aws
+            awayStats.played++; awayStats.goalsFor += aws; awayStats.goalsAgainst += hs
+            when {
+                hs > aws -> { homeStats.won++; awayStats.lost++ }
+                hs < aws -> { awayStats.won++; homeStats.lost++ }
+                else -> { homeStats.drawn++; awayStats.drawn++ }
+            }
+        }
+
+        return groupTeamEntries.map { e ->
+            val s = stats[e.teamId]!!
+            StandingRow(
+                teamId = e.teamId,
+                teamName = teamById[e.teamId]?.name ?: "Equipe",
+                played = s.played, won = s.won, drawn = s.drawn, lost = s.lost,
+                goalsFor = s.goalsFor, goalsAgainst = s.goalsAgainst,
+                points = s.won * 3 + s.drawn,
+                drawOrder = e.drawOrder?.toInt() ?: 0,
+            )
+        }.sortedWith(
+            compareByDescending<StandingRow> { it.points }
+                .thenByDescending { it.goalDiff }
+                .thenByDescending { it.goalsFor }
+                .thenBy { it.drawOrder }
+        )
+    }
+
     @Transactional(readOnly = true)
     fun bracket(championshipId: UUID): BracketDto {
         val championship = championships.findByIdAndDeletedAtIsNull(championshipId) ?: throw Errors.notFound("Campeonato")
-        if (championship.format != ChampionshipFormat.KNOCKOUT) {
+        if (championship.format != ChampionshipFormat.KNOCKOUT && championship.format != ChampionshipFormat.GROUP_KNOCKOUT) {
             throw Errors.unprocessable("NOT_A_KNOCKOUT_CHAMPIONSHIP", "Este campeonato nao e mata-mata.")
         }
 

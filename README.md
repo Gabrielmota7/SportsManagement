@@ -5,8 +5,9 @@ OAuth e email+senha), onboarding, equipes e convites, partidas (criação,
 escalação, ausências, placar), votação de desempenho em amistosos (colegas
 + técnico, com quórum e média ponderada) e campeonatos completos até o
 sorteio: comissão, convite de time, time temporário, inscritos por time,
-partidas manuais e sorteio automático (liga por pontos corridos ou
-mata-mata, com avanço de rodada sozinho).
+partidas manuais e sorteio automático (liga por pontos corridos, mata-mata
+ou grupos + mata-mata, com avanço de rodada e transição pra fase final
+sozinhos).
 
 ## Rodar
 
@@ -58,8 +59,10 @@ o schema é do Flyway, nunca do ORM.
 | PUT | `/api/v1/championships/{id}/teams/{teamId}/roster` | Bearer | Só técnico do time real. Dentro do min/max |
 | POST | `/api/v1/championships/{id}/matches` | Bearer | Criação manual, só entre times `ACCEPTED` |
 | GET | `/api/v1/championships/{id}/matches` | Bearer | Partidas do campeonato |
-| POST | `/api/v1/championships/{id}/draw` | Bearer | Sorteio — só uma vez, com o campeonato `IN_PROGRESS` |
-| GET | `/api/v1/championships/{id}/bracket` | Bearer | Chaveamento do mata-mata (só `format = KNOCKOUT`) |
+| POST | `/api/v1/championships/{id}/draw` | Bearer | Sorteio — só uma vez, com o campeonato `IN_PROGRESS`. Em `GROUP_KNOCKOUT` exige `groupCount`/`qualifiersPerGroup` no body |
+| GET | `/api/v1/championships/{id}/bracket` | Bearer | Chaveamento do mata-mata (`format = KNOCKOUT` ou `GROUP_KNOCKOUT`) |
+| POST | `/api/v1/championships/{id}/draw-knockout` | Bearer | Gera a fase final a partir da classificação dos grupos. Só `GROUP_KNOCKOUT`; idempotente (`409` se já gerada) |
+| GET | `/api/v1/championships/{id}/standings` | Bearer | Classificação por grupo. Só `GROUP_KNOCKOUT` |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -231,41 +234,94 @@ já-finalizada em vez de abrir uma nova, e a escrita fica órfã. `REQUIRES_NEW`
 força conexão/transação próprias sempre. Se outro listener parecido for
 escrito no futuro, lembrar disso primeiro.
 
+**Grupos + mata-mata (`format = GROUP_KNOCKOUT`) reaproveita as duas
+engrenagens já existentes**, sem duplicar lógica: `playRoundRobin` (extraído
+de `generateLeague`) roda a mini-liga de cada grupo, e `buildBracket`
+(extraído de `generateKnockout`) monta a fase final. A única diferença do
+`buildBracket` entre os dois formatos é a ordem da lista de times de
+entrada — mata-mata puro passa embaralhada (`shuffle` aleatório), a fase
+final pós-grupos passa já ranqueada pela classificação geral, sem
+embaralhar de novo. Como o bye sempre cai na ponta que sobra do par
+(posição `i` pareia com `bracketSize-1-i`), manter a ordem ranqueada faz o
+bye cair sozinho pro melhor colocado — seeding padrão de graça, sem lógica
+extra.
+
+**Tamanho de grupo tem que ser par, sempre** — decisão de produto, não só
+detalhe técnico: deixa o terreno pronto pra uma fatia futura de séries
+ouro/prata/bronze (quem não classifica dos grupos joga entre si), que
+precisaria dividir cada grupo em metades iguais. `POST .../draw` valida:
+número de equipes divisível pelo `groupCount` **e** o tamanho de grupo
+resultante par — senão `422 INVALID_GROUP_COUNT` ou `422
+GROUP_SIZE_MUST_BE_EVEN`. Bônus: grupo com tamanho par nunca tem bye
+fictício dentro do grupo (`playRoundRobin` só usa bye pra número ímpar).
+
+**Classificação geral pós-grupos = junta os classificados de todos os
+grupos numa lista só e reordena** (pontos → saldo de gols → gols marcados →
+`drawOrder`), não segrega por "todos os 1ºs colocados primeiro". O
+`drawOrder` é a posição de cada time no embaralhamento original do sorteio
+(mesmo que decide os grupos) — funciona como desempate final estável, sem
+precisar de confronto direto.
+
+**Início do mata-mata pós-grupos pode ser automático ou manual, por
+campeonato** (`autoStartKnockoutPhase`, decidido na criação). Automático
+usa o mesmo padrão de evento do avanço de rodada: `ChampionshipBracketListener`
+chama `ChampionshipDrawService.maybeStartKnockoutPhase` a cada partida de
+grupo que termina — método idempotente e silencioso (não faz nada se não
+for `GROUP_KNOCKOUT`, se `autoStartKnockoutPhase` estiver desligado, ou se
+ainda tiver partida de grupo pendente), então pode ser chamado por
+qualquer partida sem se preocupar em saber se foi "a última". Precisa do
+mesmo `@Transactional(propagation = REQUIRES_NEW)` do `advanceFromMatch` e
+pelo mesmo motivo (chamado de dentro de `AFTER_COMMIT`). O endpoint manual
+(`POST .../draw-knockout`) fica disponível nos dois modos — é inofensivo
+com o automático ligado, por causa da guarda de `409
+KNOCKOUT_ALREADY_STARTED`.
+
+**Data da fase final pós-grupos continua a contagem de `roundIntervalDays`
+de onde a fase de grupos parou**, em vez de reiniciar do `drawStartDate`.
+Isso exigiu gravar `knockoutRoundOffset` no campeonato (quantas rodadas de
+grupo já foram usadas) porque o avanço de rodada mais profundo do
+mata-mata (`advance`, chamado pelo listener, potencialmente dias depois)
+não tem outro jeito de saber esse deslocamento. Bug real encontrado
+testando: a fórmula original somava o offset em rodadas direto aos dias
+(`roundOffsetBase + (toRound - 1) * interval`) em vez de multiplicar o
+total pelo intervalo (`(roundOffsetBase + toRound - 1) * interval`) —
+compilava e passava nos testes unitários, só apareceu com uma partida real
+de fase final gerada dias "depois" dos grupos.
+
 ## Próximas fatias
 
-1. **Grupos + mata-mata** — reaproveita `generateLeague` (fase de grupos,
-   uma mini-liga por grupo) e `generateKnockout` (fase final) já prontos;
-   falta só o cruzamento por posição depois dos grupos (1º geral x último
-   classificado, 2º x penúltimo...), decisão já tomada.
-2. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
+1. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
    já existem no schema, sem nenhum código ligado a elas ainda.
-3. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
+2. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
    recebe `userId` direto, sem endpoint de busca de pessoas. Junto entra
    **apelido** (`nickname`) no perfil do atleta — vai substituir o nome de
    exibição em tudo (elenco, escalação, votação, ranking, dupla de praia).
-   Também serve de identificador pra convite/notificação de dupla (item 5).
-4. **Estatísticas por jogador e destaques** (`match_player_stats` +
+   Também serve de identificador pra convite/notificação de dupla (item 4).
+3. **Estatísticas por jogador e destaques** (`match_player_stats` +
    `stat_definitions`, schema já pensado pra isso: `aggregation`,
    `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
    menos vazado no futebol; pontuador, aces, % de recepção no vôlei.
    MVP cobre futebol e vôlei, depois vôlei de praia. Esportes de dupla (beach
    tennis, futevôlei) entram depois do MVP e têm regra própria — ver detalhe
    abaixo.
-5. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
+4. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
    Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o
    nome da dupla (`Arena Goiás: Zé e Luís`, ou só o nome da dupla). Convite
    pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
    comissão só seleciona quais atletas participam (igual ao fluxo atual);
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
-   outro atleta pra formar dupla com ele — o apelido (item 3) funciona como
+   outro atleta pra formar dupla com ele — o apelido (item 2) funciona como
    identificador pra mandar esse convite.
-6. **Repescagem no mata-mata e divisão bronze/prata** pra quem cai da fase
-   de grupos — comum em campeonato amador de vôlei/futebol. Ainda sem
-   desenho, anotado pra quando chegar a vez.
-7. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+5. **Repescagem no mata-mata e séries ouro/prata/bronze** pra quem não
+   classifica dos grupos — comum em campeonato amador de vôlei/futebol.
+   Terreno já preparado (`GROUP_KNOCKOUT` exige tamanho de grupo par, então
+   sempre dá pra dividir metade/metade), mas o desenho do fluxo em si ainda
+   não foi feito.
+6. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
 
-Próxima migration livre é V8 (V3 login manual, V4 fix de `email`, V5
-campeonatos, V6 partida de campeonato, V7 sorteio).
+Próxima migration livre é V9 (V3 login manual, V4 fix de `email`, V5
+campeonatos, V6 partida de campeonato, V7 sorteio liga/mata-mata, V8
+sorteio grupos + mata-mata).
 
 ## Front-End Future Implementations
 
