@@ -9,6 +9,7 @@ import java.util.UUID
 
 interface MatchRepository : JpaRepository<Match, UUID> {
     fun findByHomeTeamIdOrAwayTeamIdOrderByScheduledAtDesc(homeTeamId: UUID, awayTeamId: UUID): List<Match>
+    fun findByChampionshipIdOrderByScheduledAtDesc(championshipId: UUID): List<Match>
 
     /** Alimenta o job que fecha janelas de votação vencidas. Usa o idx_matches_voting da V1. */
     fun findByVotingStatusAndVotingClosesAtBefore(votingStatus: VotingStatus, cutoff: Instant): List<Match>

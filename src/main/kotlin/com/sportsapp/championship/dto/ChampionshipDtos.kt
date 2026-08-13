@@ -83,3 +83,10 @@ data class PendingChampionshipInviteDto(
     val championshipName: String,
     val invitedAt: Instant,
 )
+
+data class CreateChampionshipMatchRequest(
+    @field:NotNull val homeTeamId: UUID,
+    @field:NotNull val awayTeamId: UUID,
+    @field:NotNull @field:Future val scheduledAt: Instant,
+    @field:Size(max = 120) val location: String? = null,
+)

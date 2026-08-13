@@ -49,7 +49,7 @@ class TeamService(
                     "${props.rules.minimumAgeYears} anos.",
             )
 
-        val owned = teams.countByOwnerUserIdAndDeletedAtIsNull(ownerId)
+        val owned = teams.countByOwnerUserIdAndDeletedAtIsNullAndIsTemporaryFalse(ownerId)
         if (owned >= props.rules.freePlanMaxOwnedTeams) {
             throw Errors.conflict(
                 "PLAN_LIMIT_REACHED",

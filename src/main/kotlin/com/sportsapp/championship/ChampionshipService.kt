@@ -7,6 +7,8 @@ import com.sportsapp.catalog.SportRepository
 import com.sportsapp.championship.domain.*
 import com.sportsapp.championship.dto.*
 import com.sportsapp.common.Errors
+import com.sportsapp.match.MatchService
+import com.sportsapp.match.dto.MatchDto
 import com.sportsapp.team.TeamMemberRepository
 import com.sportsapp.team.TeamRepository
 import com.sportsapp.team.TeamService
@@ -31,6 +33,7 @@ class ChampionshipService(
     private val sports: SportRepository,
     private val positions: SportPositionRepository,
     private val teamService: TeamService,
+    private val matchService: MatchService,
 ) {
     companion object {
         const val MAX_STAFF = 8
@@ -138,6 +141,9 @@ class ChampionshipService(
                 "CANNOT_INVITE_TEMPORARY_TEAM",
                 "Time temporario nao pode ser convidado, so criado direto pelo campeonato.",
             )
+        }
+        if (team.sportId != championship.sportId) {
+            throw Errors.unprocessable("SPORT_MISMATCH", "Equipe joga esporte diferente do campeonato.")
         }
 
         val existing = teamEntries.findByChampionshipIdAndTeamId(championshipId, req.teamId)
@@ -266,10 +272,7 @@ class ChampionshipService(
         requireRegistrationOpen(championship)
         teamService.requireStaff(teamId, actorId)
 
-        val entry = teamEntries.findByChampionshipIdAndTeamId(championshipId, teamId)
-        if (entry == null || entry.status != ChampionshipTeamStatus.ACCEPTED) {
-            throw Errors.conflict("TEAM_NOT_ACCEPTED", "Este time ainda nao esta inscrito no campeonato.")
-        }
+        requireAcceptedEntry(championshipId, teamId)
 
         val distinctIds = req.userIds.distinct()
         if (distinctIds.size < championship.minRosterSize || distinctIds.size > championship.maxRosterSize) {
@@ -290,6 +293,44 @@ class ChampionshipService(
             rosterEntries.save(ChampionshipRosterEntry(championshipId = championshipId, teamId = teamId, userId = userId))
         }
         return distinctIds
+    }
+
+    @Transactional
+    fun createMatch(championshipId: UUID, actorId: UUID, req: CreateChampionshipMatchRequest): MatchDto {
+        val championship = loadChampionship(championshipId)
+        requireStaff(championshipId, actorId)
+        // Rascunhar confrontos e permitido em REGISTRATION ou IN_PROGRESS — so nao depois de FINISHED.
+        if (championship.status == ChampionshipStatus.FINISHED) {
+            throw Errors.conflict("CHAMPIONSHIP_FINISHED", "Campeonato finalizado nao aceita novas partidas.")
+        }
+        if (req.homeTeamId == req.awayTeamId) {
+            throw Errors.unprocessable("SAME_TEAM", "Uma equipe nao pode jogar contra si mesma.")
+        }
+        requireAcceptedEntry(championshipId, req.homeTeamId)
+        requireAcceptedEntry(championshipId, req.awayTeamId)
+
+        return matchService.createChampionshipMatch(
+            championshipId = championshipId,
+            sportId = championship.sportId,
+            homeTeamId = req.homeTeamId,
+            awayTeamId = req.awayTeamId,
+            actorId = actorId,
+            scheduledAt = req.scheduledAt,
+            location = req.location,
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun listMatches(championshipId: UUID): List<MatchDto> {
+        loadChampionship(championshipId)
+        return matchService.listForChampionship(championshipId)
+    }
+
+    private fun requireAcceptedEntry(championshipId: UUID, teamId: UUID) {
+        val entry = teamEntries.findByChampionshipIdAndTeamId(championshipId, teamId)
+        if (entry == null || entry.status != ChampionshipTeamStatus.ACCEPTED) {
+            throw Errors.conflict("TEAM_NOT_ACCEPTED", "Esta equipe ainda nao esta inscrita e aceita neste campeonato.")
+        }
     }
 
     @Transactional

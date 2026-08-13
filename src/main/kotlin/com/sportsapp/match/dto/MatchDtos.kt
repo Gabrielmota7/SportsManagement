@@ -20,6 +20,7 @@ data class MatchDto(
     val id: UUID,
     val sportCode: String,
     val kind: MatchKind,
+    val championshipId: UUID?,
     val homeTeamId: UUID,
     val homeTeamName: String,
     val awayTeamId: UUID?,

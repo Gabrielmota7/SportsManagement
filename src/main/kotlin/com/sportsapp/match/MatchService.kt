@@ -4,6 +4,7 @@ import com.sportsapp.auth.UserRepository
 import com.sportsapp.auth.domain.User
 import com.sportsapp.catalog.SportPositionRepository
 import com.sportsapp.catalog.SportRepository
+import com.sportsapp.championship.ChampionshipRosterEntryRepository
 import com.sportsapp.common.AppProperties
 import com.sportsapp.common.Errors
 import com.sportsapp.match.domain.*
@@ -29,6 +30,7 @@ class MatchService(
     private val sports: SportRepository,
     private val positions: SportPositionRepository,
     private val teamService: TeamService,
+    private val championshipRoster: ChampionshipRosterEntryRepository,
     private val props: AppProperties,
 ) {
 
@@ -71,6 +73,52 @@ class MatchService(
         )
 
         return toDto(match, homeTeam, awayTeam)
+    }
+
+    /**
+     * Autorizacao e validacao de inscricao (times ACCEPTED no campeonato) ficam
+     * por conta de quem chama (ChampionshipService) — este metodo so persiste.
+     */
+    @Transactional
+    fun createChampionshipMatch(
+        championshipId: UUID,
+        sportId: Short,
+        homeTeamId: UUID,
+        awayTeamId: UUID,
+        actorId: UUID,
+        scheduledAt: Instant,
+        location: String?,
+    ): MatchDto {
+        val homeTeam = teams.findById(homeTeamId).orElse(null)
+        val awayTeam = teams.findById(awayTeamId).orElse(null)
+
+        val match = matches.save(
+            Match(
+                sportId = sportId,
+                kind = MatchKind.CHAMPIONSHIP,
+                championshipId = championshipId,
+                homeTeamId = homeTeamId,
+                awayTeamId = awayTeamId,
+                scheduledAt = scheduledAt,
+                location = location?.trim(),
+                createdBy = actorId,
+            )
+        )
+
+        return toDto(match, homeTeam, awayTeam)
+    }
+
+    @Transactional(readOnly = true)
+    fun listForChampionship(championshipId: UUID): List<MatchDto> {
+        val rows = matches.findByChampionshipIdOrderByScheduledAtDesc(championshipId)
+
+        val teamIds = rows.flatMap { listOfNotNull(it.homeTeamId, it.awayTeamId) }.toSet()
+        val teamById = teams.findAllById(teamIds).associateBy { it.id }
+        val sportById = sports.findAllById(rows.map { it.sportId }.toSet()).associateBy { it.id }
+
+        return rows.map { m ->
+            toDto(m, teamById[m.homeTeamId], teamById[m.awayTeamId], sportById[m.sportId]?.code ?: "UNKNOWN")
+        }
     }
 
     @Transactional(readOnly = true)
@@ -132,6 +180,20 @@ class MatchService(
         val saved = req.entries.map { entry ->
             val member = roster[entry.userId]
                 ?: throw Errors.unprocessable("NOT_TEAM_MEMBER", "Atleta nao pertence a esta equipe.")
+
+            // Em partida de campeonato, so quem foi inscrito (min/max do adm) pode ser escalado —
+            // senao o elenco inscrito nao significaria nada na pratica.
+            if (match.kind == MatchKind.CHAMPIONSHIP) {
+                val isInRoster = championshipRoster.existsByChampionshipIdAndTeamIdAndUserId(
+                    match.championshipId!!, teamId, entry.userId,
+                )
+                if (!isInRoster) {
+                    throw Errors.unprocessable(
+                        "NOT_IN_CHAMPIONSHIP_ROSTER",
+                        "Este atleta nao esta inscrito no campeonato por esta equipe.",
+                    )
+                }
+            }
 
             if ((entry.lineupRole == LineupRole.ABSENT) != (entry.absenceReason != null)) {
                 throw Errors.unprocessable(
@@ -203,6 +265,7 @@ class MatchService(
         id = m.id,
         sportCode = sportCode ?: sports.findById(m.sportId).map { it.code }.orElse("UNKNOWN"),
         kind = m.kind,
+        championshipId = m.championshipId,
         homeTeamId = m.homeTeamId,
         homeTeamName = homeTeam?.name ?: "Equipe",
         awayTeamId = m.awayTeamId,

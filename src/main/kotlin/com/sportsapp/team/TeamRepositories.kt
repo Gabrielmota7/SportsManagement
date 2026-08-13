@@ -11,7 +11,9 @@ import java.util.UUID
 
 interface TeamRepository : JpaRepository<Team, UUID> {
     fun findByIdAndDeletedAtIsNull(id: UUID): Team?
-    fun countByOwnerUserIdAndDeletedAtIsNull(ownerUserId: UUID): Long
+
+    /** Time temporario de campeonato nao conta pro limite de equipes do plano do dono. */
+    fun countByOwnerUserIdAndDeletedAtIsNullAndIsTemporaryFalse(ownerUserId: UUID): Long
 }
 
 interface TeamMemberRepository : JpaRepository<TeamMember, UUID> {

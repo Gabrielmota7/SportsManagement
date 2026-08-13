@@ -2,6 +2,7 @@ package com.sportsapp.championship
 
 import com.sportsapp.auth.CurrentUser
 import com.sportsapp.championship.dto.*
+import com.sportsapp.match.dto.MatchDto
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -86,4 +87,15 @@ class ChampionshipController(private val championshipService: ChampionshipServic
     @GetMapping("/teams/{teamId}/championship-invites")
     fun pendingInvites(@PathVariable teamId: UUID): List<PendingChampionshipInviteDto> =
         championshipService.pendingInvitesForTeam(teamId, CurrentUser.id())
+
+    /** POST /api/v1/championships/{id}/matches — criacao manual, so entre times ACCEPTED */
+    @PostMapping("/championships/{id}/matches")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun createMatch(
+        @PathVariable id: UUID,
+        @Valid @RequestBody body: CreateChampionshipMatchRequest,
+    ): MatchDto = championshipService.createMatch(id, CurrentUser.id(), body)
+
+    @GetMapping("/championships/{id}/matches")
+    fun listMatches(@PathVariable id: UUID): List<MatchDto> = championshipService.listMatches(id)
 }

@@ -24,6 +24,7 @@ class Match(
     @Column(name = "home_team_id", nullable = false) var homeTeamId: UUID = UUID.randomUUID(),
     @Column(name = "away_team_id") var awayTeamId: UUID? = null,
     @Column(name = "away_team_name") var awayTeamName: String? = null,
+    @Column(name = "championship_id") var championshipId: UUID? = null,
 
     @Column(name = "scheduled_at", nullable = false) var scheduledAt: Instant = Instant.now(),
     var location: String? = null,

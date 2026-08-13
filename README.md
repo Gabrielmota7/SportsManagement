@@ -3,8 +3,9 @@
 Backend Kotlin + Spring Boot 3. Fatia vertical do MVP: autenticação (Google
 OAuth e email+senha), onboarding, equipes e convites, partidas (criação,
 escalação, ausências, placar), votação de desempenho em amistosos (colegas
-+ técnico, com quórum e média ponderada) e o esqueleto de campeonatos
-(comissão, convite de time, time temporário, inscritos por time).
++ técnico, com quórum e média ponderada) e campeonatos (comissão, convite
+de time, time temporário, inscritos por time, partidas — criação manual,
+sorteio automático ainda não).
 
 ## Rodar
 
@@ -54,6 +55,8 @@ o schema é do Flyway, nunca do ORM.
 | GET | `/api/v1/teams/{id}/championship-invites` | Bearer | Convites pendentes — substitui notificação por ora |
 | POST | `/api/v1/championships/{id}/temporary-teams` | Bearer | Cria o time avulso E já inscreve o elenco |
 | PUT | `/api/v1/championships/{id}/teams/{teamId}/roster` | Bearer | Só técnico do time real. Dentro do min/max |
+| POST | `/api/v1/championships/{id}/matches` | Bearer | Criação manual, só entre times `ACCEPTED` |
+| GET | `/api/v1/championships/{id}/matches` | Bearer | Partidas do campeonato |
 
 ## Decisões que valem conhecer antes de mexer
 
@@ -157,50 +160,69 @@ valida o tamanho na hora).
 
 **Campeonato tem ciclo de vida simples e transições manuais**
 (`REGISTRATION` → `IN_PROGRESS` → `FINISHED`, sem detecção automática —
-ainda não tem partida/chaveamento de campeonato pra detectar sozinho).
-Exclusão (`DELETE /championships/{id}`) muda de comportamento pelo status:
-livre em `REGISTRATION`, exige `?confirm=true` em `IN_PROGRESS` (o aviso),
-e é **sempre bloqueada** em `FINISHED` — nem com confirm. `FINISHED` é
-terminal de propósito: o valor de um campeonato é virar histórico
-permanente, então uma vez concluído ele não pode mais sumir.
+partida de campeonato não fecha status sozinha). Exclusão
+(`DELETE /championships/{id}`) muda de comportamento pelo status: livre em
+`REGISTRATION`, exige `?confirm=true` em `IN_PROGRESS` (o aviso), e é
+**sempre bloqueada** em `FINISHED` — nem com confirm. `FINISHED` é terminal
+de propósito: o valor de um campeonato é virar histórico permanente, então
+uma vez concluído ele não pode mais sumir.
+
+**Partida de campeonato só entre times `ACCEPTED`**, criada na mão pela
+comissão (`ChampionshipService.createMatch`) — permitido em `REGISTRATION`
+ou `IN_PROGRESS`, só não depois de `FINISHED`. `MatchService` ganhou
+`createChampionshipMatch`/`listForChampionship`, mas autorização e
+validação de inscrição ficam inteiramente no `ChampionshipService` — o
+método do `MatchService` confia em quem chamou.
+
+**Escalação de partida de campeonato é limitada ao elenco inscrito**
+(`championship_roster_entries`), não ao elenco inteiro do time —
+`MatchService.setLineup` checa isso extra quando `match.kind ==
+CHAMPIONSHIP`. Sem essa checagem o min/max de inscritos da fatia anterior
+não teria efeito nenhum na prática, só ficaria bonito no banco.
+
+**Time temporário não conta pro limite de equipes do plano do dono**
+(`TeamRepository.countByOwnerUserIdAndDeletedAtIsNullAndIsTemporaryFalse`) —
+bug real encontrado testando esta fatia: `createTemporaryTeam` seta
+`ownerUserId` pra quem está na comissão do campeonato, e a contagem original
+não filtrava `is_temporary`. Sem o filtro, criar dois times avulsos pro
+campeonato já deixava o organizador sem conseguir criar a própria equipe.
 
 ## Próximas fatias
 
-Ordem combinada: 1 → 2 primeiro (backend), o resto entra depois — 3 saiu da
-lista de backend por enquanto, ver "Front-End Future Implementations" abaixo.
+Ordem combinada: sorteio automático primeiro, o resto depois — regra de
+votação de campeonato saiu da lista de backend por enquanto, ver
+"Front-End Future Implementations" abaixo.
 
-1. **Ligar partidas ao campeonato** (`matches.championship_id`, `kind =
-   CHAMPIONSHIP`). Criação manual primeiro (a comissão pode montar
-   confrontos na mão, sorteio é opcional) — dá pra fazer sem esperar o
-   algoritmo de sorteio. **Próxima fatia a implementar.**
-2. **Sorteio automático de grupos/confrontos** — opcional, o organizador
-   também pode montar tudo manualmente. Fatia própria, mais complexa
-   (estrutura de grupos/chaveamento).
-3. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
+1. **Sorteio automático de grupos/confrontos** — opcional, o organizador
+   também pode montar tudo manualmente (já dá pra fazer isso desde a fatia
+   anterior). Fatia própria, mais complexa (estrutura de grupos/chaveamento).
+   **Próxima fatia a implementar.**
+2. Notificação de verdade (push/FCM) — `devices`/`notification_preferences`
    já existem no schema, sem nenhum código ligado a elas ainda.
-4. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
+3. **Busca/diretório de usuários + apelido.** Hoje `POST .../moderators`
    recebe `userId` direto, sem endpoint de busca de pessoas. Junto entra
    **apelido** (`nickname`) no perfil do atleta — vai substituir o nome de
    exibição em tudo (elenco, escalação, votação, ranking, dupla de praia).
-   Também serve de identificador pra convite/notificação de dupla (item 6).
-5. **Estatísticas por jogador e destaques** (`match_player_stats` +
+   Também serve de identificador pra convite/notificação de dupla (item 5).
+4. **Estatísticas por jogador e destaques** (`match_player_stats` +
    `stat_definitions`, schema já pensado pra isso: `aggregation`,
    `higher_is_better`, `is_rankable`) — artilheiro, assistências, goleiro
    menos vazado no futebol; pontuador, aces, % de recepção no vôlei.
    MVP cobre futebol e vôlei, depois vôlei de praia. Esportes de dupla (beach
    tennis, futevôlei) entram depois do MVP e têm regra própria — ver detalhe
    abaixo.
-6. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
+5. **Esportes de dupla (beach tennis, futevôlei) — fatia própria, pós-MVP.**
    Uma dupla pode ou não estar vinculada a um time; o que sempre aparece é o
    nome da dupla (`Arena Goiás: Zé e Luís`, ou só o nome da dupla). Convite
    pra campeonato muda de fluxo aqui: se quem é convidado é um **time**, a
    comissão só seleciona quais atletas participam (igual ao fluxo atual);
    se quem é convidado é um **atleta avulso**, só nesse caso ele pode convidar
-   outro atleta pra formar dupla com ele — o apelido (item 4) funciona como
+   outro atleta pra formar dupla com ele — o apelido (item 3) funciona como
    identificador pra mandar esse convite.
-7. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
+6. Histórico de time: retrospecto por campeonato, posições, badges de campeão.
 
-Próxima migration livre é V6 (V3 login manual, V4 fix de `email`, V5 campeonatos).
+Próxima migration livre é V7 (V3 login manual, V4 fix de `email`, V5
+campeonatos, V6 partida de campeonato).
 
 ## Front-End Future Implementations
 

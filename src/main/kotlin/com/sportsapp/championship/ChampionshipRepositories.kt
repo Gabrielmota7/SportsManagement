@@ -28,6 +28,7 @@ interface ChampionshipTeamEntryRepository : JpaRepository<ChampionshipTeamEntry,
 interface ChampionshipRosterEntryRepository : JpaRepository<ChampionshipRosterEntry, UUID> {
     fun findByChampionshipIdAndTeamId(championshipId: UUID, teamId: UUID): List<ChampionshipRosterEntry>
     fun findByChampionshipId(championshipId: UUID): List<ChampionshipRosterEntry>
+    fun existsByChampionshipIdAndTeamIdAndUserId(championshipId: UUID, teamId: UUID, userId: UUID): Boolean
 
     @Modifying
     @Query("delete from ChampionshipRosterEntry r where r.championshipId = :championshipId and r.teamId = :teamId")
