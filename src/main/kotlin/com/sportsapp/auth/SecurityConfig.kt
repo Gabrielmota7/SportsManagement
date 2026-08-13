@@ -63,7 +63,7 @@ class SecurityConfig(private val jwtAuthFilter: JwtAuthFilter) {
         val config = CorsConfiguration().apply {
             allowedOrigins = props.cors.allowedOrigins
             allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")
-            allowedHeaders = listOf("Authorization", "Content-Type")
+            allowedHeaders = listOf("Authorization", "Content-Type", "X-Request-Id")
             allowCredentials = false
             maxAge = 3600
         }

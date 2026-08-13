@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "SportsApp",
+    "slug": "sportsapp",
+    "scheme": "sportsapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sportsapp.mobile"
+    },
+    "android": {
+      "package": "com.sportsapp.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      ["expo-router", { "root": "./src/app" }],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "router": {}
+    }
+  }
+}

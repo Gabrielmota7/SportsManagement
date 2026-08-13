@@ -10,7 +10,7 @@ não precisa reanalisar o backend pra começar. Complementa o
 | Fase | O que é | Status |
 |---|---|---|
 | **0** | Backend: rotas `/users/me/*`, fix da escalação, CORS, health check | ✅ **feito** (commit `15ac425`) |
-| **1** | Esqueleto do app: Expo + Router + HTTP + auth/onboarding | ⬜ próximo |
+| **1** | Esqueleto do app: Expo + Router + HTTP + auth/onboarding | ✅ **feito** |
 | **2** | Vertical time/atleta: time → convite → partida → escalação → finalizar → votação → perfil | ⬜ |
 | **3** | Vertical campeonato: criar → times → sorteio → chaveamento/classificação → estatística → premiação | ⬜ |
 | **4** | Polimento de demo: estados vazios, skeletons, push, seed | ⬜ |
@@ -263,6 +263,30 @@ Lista completa: `grep -rhoE '"[A-Z][A-Z0-9_]{3,}"' src/main/kotlin`.
 6. Telas de auth + onboarding (papel, nascimento com gate de 16, apelido).
 7. **Teste da armadilha:** invalidar o access token e abrir a Home; confirmar
    **um** refresh e sessão viva.
+
+**Fase 1 feita e verificada contra a API real** (não só lida no código):
+cadastro → onboarding (papel + nascimento, gate de 16 anos) → Home
+disparando 3 queries autenticadas de uma vez (agenda, times, campeonatos) →
+apelido com confirmação dupla → logout. O teste 7 foi reproduzido de
+verdade: token de acesso corrompido em memória, as 3 queries da Home
+invalidadas juntas, confirmado no `read_network_requests` que os 3 401
+simultâneos disparam **exatamente um** `POST /auth/refresh`, seguido de 3
+retries bem-sucedidos e sessão viva — não deslogou.
+
+Achado nessa verificação: o `X-Request-Id` que o client manda em toda
+chamada travava no CORS do backend (`allowedHeaders` só tinha
+`Authorization`/`Content-Type`) — corrigido em `SecurityConfig.kt` (ver
+README, seção de decisões). Sem isso, **nenhuma** chamada autenticada do
+build web funcionava, incluindo o próprio `/auth/refresh`.
+
+`expo-secure-store` não roda no build web (só Keychain/Keystore nativos) —
+`lib/session/secureStore.ts` cai pra `localStorage` quando
+`Platform.OS === "web"`, só pra destravar `expo start --web`; no app nativo
+o caminho é o SecureStore de verdade.
+
+Pra apontar o app (web ou simulador) pra API local em vez da nuvem, criar
+`app/.env.local` com `EXPO_PUBLIC_API_URL=http://localhost:18080/api/v1`
+(git-ignorado; `18080` é a porta do container `-verify` do CLAUDE.md).
 
 ### Fase 2 — Vertical time/atleta
 Home (agenda + pendências) · Meus times · criar time · detalhe com elenco ·

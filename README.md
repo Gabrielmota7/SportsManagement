@@ -115,7 +115,11 @@ membership ativa.
 nenhuma e o navegador bloqueia tudo. Origens vêm de `app.cors.allowed-origins`
 (`CORS_ALLOWED_ORIGINS` no ambiente). `allowCredentials = false` de propósito:
 a sessão anda em Bearer no header, não em cookie — se um dia o refresh virar
-cookie, isso muda e o CSRF volta a ser obrigatório.
+cookie, isso muda e o CSRF volta a ser obrigatório. `allowedHeaders` precisa
+listar **todo header customizado que o client manda**, não só
+`Authorization`/`Content-Type` — descoberto na Fase 1 do app quando o
+`X-Request-Id` do cliente (ver `docs/FRONTEND_PLAN.md`) travou o preflight de
+toda chamada autenticada vinda do build web.
 
 **`/actuator/health` era 404.** O `SecurityConfig` liberava a rota desde a V1
 mas o `spring-boot-starter-actuator` nunca esteve no classpath. Agora está,
@@ -443,10 +447,12 @@ nenhuma.
 
 ## Próximas fatias
 
-> **Foco atual: app mobile (React Native + Expo).** Esta fatia entregou a
-> Fase 0 do plano de front-end — os endpoints `/users/me/*` sem os quais a
-> Home não existia, o fix da escalação, CORS e health check. As próximas
-> fases são do lado do app (esqueleto + auth, vertical time/atleta, vertical
+> **Foco atual: app mobile (React Native + Expo).** Fase 0 (backend) e Fase 1
+> (esqueleto do app: Expo Router, HTTP client com refresh single-flight,
+> auth/onboarding) estão prontas — ver `docs/FRONTEND_PLAN.md`. O teste mais
+> crítico da Fase 1 (várias queries expirando juntas disparando **um só**
+> refresh) foi verificado contra a API real, não só lido no código. As
+> próximas fases são do lado do app (vertical time/atleta, vertical
 > campeonato) e não geram fatia de backend, exceto o que estiver listado
 > abaixo como P1/P2 do plano.
 
