@@ -37,6 +37,11 @@ class InviteService(
     fun create(teamId: UUID, actorId: UUID, req: CreateInviteRequest): InviteDto {
         teamService.requireStaff(teamId, actorId)
 
+        // HEAD_COACH so existe por criacao de time — convite nunca concede o cargo maximo.
+        if (req.roleGranted == TeamMemberRole.HEAD_COACH) {
+            throw Errors.unprocessable("INVALID_INVITE_ROLE", "Convite nao pode conceder tecnico principal.")
+        }
+
         // Por padrao invalidamos links antigos: um convite esquecido num grupo
         // de WhatsApp e uma porta aberta que ninguem lembra que existe.
         if (req.revokePrevious) invites.revokeAllForTeam(teamId, Instant.now())
@@ -49,6 +54,7 @@ class InviteService(
                 createdBy = actorId,
                 requiresApproval = req.requiresApproval,
                 maxUses = req.maxUses,
+                roleGranted = req.roleGranted,
                 expiresAt = Instant.now().plus(Duration.ofHours(req.expiresInHours)),
             )
         )
@@ -60,6 +66,7 @@ class InviteService(
             expiresAt = invite.expiresAt,
             maxUses = invite.maxUses,
             requiresApproval = invite.requiresApproval,
+            roleGranted = invite.roleGranted,
         )
     }
 
@@ -87,6 +94,7 @@ class InviteService(
             logoUrl = team.logoUrl,
             requiresApproval = invite.requiresApproval,
             expiresAt = invite.expiresAt,
+            roleGranted = invite.roleGranted,
         )
     }
 
@@ -103,12 +111,6 @@ class InviteService(
                 mapOf("teamId" to teamId),
             )
         }
-        if (!user.isAthlete) {
-            throw Errors.forbidden(
-                "ROLE_REQUIRED", "E preciso ter perfil de atleta para entrar em uma equipe.",
-                mapOf("requiredRole" to "ATHLETE"),
-            )
-        }
 
         // PESSIMISTIC_WRITE: serializa cliques simultaneos no mesmo link.
         val invite = invites.findByTokenHashForUpdate(hasher.hash(req.inviteToken))
@@ -123,7 +125,27 @@ class InviteService(
             throw Errors.conflict(reason, "Este convite nao esta mais valido.")
         }
 
+        // O papel exigido depende do que o convite concede — comissao tecnica
+        // exige isCoach, nao isAthlete (a pessoa pode nunca ter marcado atleta).
+        val requiresCoachFlag = invite.roleGranted != TeamMemberRole.ATHLETE
+        if (requiresCoachFlag && !user.isCoach) {
+            throw Errors.forbidden(
+                "ROLE_REQUIRED", "E preciso ter perfil de tecnico para entrar na comissao de uma equipe.",
+                mapOf("requiredRole" to "COACH"),
+            )
+        }
+        if (!requiresCoachFlag && !user.isAthlete) {
+            throw Errors.forbidden(
+                "ROLE_REQUIRED", "E preciso ter perfil de atleta para entrar em uma equipe.",
+                mapOf("requiredRole" to "ATHLETE"),
+            )
+        }
+
         val team = teams.findByIdAndDeletedAtIsNull(teamId) ?: throw Errors.notFound("Equipe")
+
+        // Convite de comissao tecnica sem aprovacao vira ACTIVE na hora — checa
+        // o limite antes de qualquer efeito colateral (idempotencia, camisa, etc).
+        if (requiresCoachFlag && !invite.requiresApproval) teamService.requireCoachSlotAvailable(userId)
 
         // Idempotencia: reabrir o link nao duplica nada.
         members.findByTeamIdAndUserId(teamId, userId)?.let { existing ->
@@ -137,6 +159,7 @@ class InviteService(
                 )
             }
             // Ex-membro voltando: reativa em vez de criar linha nova.
+            existing.role = invite.roleGranted
             existing.status = if (invite.requiresApproval) MembershipStatus.PENDING else MembershipStatus.ACTIVE
             existing.leftAt = null
             existing.joinedAt = Instant.now()

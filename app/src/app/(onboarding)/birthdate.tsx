@@ -5,11 +5,17 @@ import { Text, View } from "react-native";
 import { Screen } from "@/components/ui/Screen";
 import { TextField } from "@/components/ui/TextField";
 import { Button } from "@/components/ui/Button";
+import { ChipSelect } from "@/components/ui/ChipSelect";
 import { useTheme } from "@/lib/design/theme";
 import { messageForError } from "@/lib/errors/messages";
 import { useOnboardingMutation } from "@/features/auth/queries";
 import { useOnboardingDraftStore } from "@/features/auth/onboardingDraft";
 import { birthDateSchema, type BirthDateFormValues } from "@/features/auth/schemas";
+
+const GENDER_OPTIONS = [
+  { value: "MALE", label: "Masculino" },
+  { value: "FEMALE", label: "Feminino" },
+];
 
 /**
  * Última etapa: ao salvar, o backend marca onboardingCompleted=true e o
@@ -33,6 +39,10 @@ export default function BirthDateScreen() {
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
+    if (!draft.gender) {
+      setFormError("Escolha seu gênero.");
+      return;
+    }
     onboarding.mutate(
       {
         isCoach: draft.isCoach,
@@ -68,6 +78,8 @@ export default function BirthDateScreen() {
           />
         )}
       />
+
+      <ChipSelect label="Gênero" options={GENDER_OPTIONS} value={draft.gender ?? null} onChange={(v) => draft.setGender(v as "MALE" | "FEMALE")} />
 
       {formError ? (
         <Text style={[theme.typography.caption, { color: theme.colors.danger, marginBottom: 12 }]}>{formError}</Text>

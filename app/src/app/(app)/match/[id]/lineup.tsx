@@ -25,6 +25,12 @@ const ABSENCE_OPTIONS = [
   { value: "EXCUSED", label: "Justificado" },
 ];
 
+const GENDER_LABEL: Record<string, string> = {
+  MALE: "Masculino",
+  FEMALE: "Feminino",
+  MIXED: "Misto",
+};
+
 interface RowState {
   role: LineupRole;
   reason: AbsenceReason | null;
@@ -95,7 +101,7 @@ export default function LineupScreen() {
   if (matchDetail.isLoading || homeTeam.isLoading || (match?.awayTeamId && awayTeam.isLoading)) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Escalação" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Escalação" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -104,7 +110,7 @@ export default function LineupScreen() {
   if (!actingTeamDetail) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Escalação" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Escalação" }} />
         <Text style={[theme.typography.body, { color: theme.colors.textMuted }]}>
           Você precisa ser da comissão técnica de um dos dois times pra montar a escalação.
         </Text>
@@ -114,7 +120,7 @@ export default function LineupScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: `Escalação · ${actingTeamDetail.team.name}` }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: `Escalação · ${actingTeamDetail.team.name}` }} />
       <ScrollView showsVerticalScrollIndicator={false}>
         {actingTeamDetail.members.map((member) => {
           const state = rows[member.userId] ?? { role: "BENCH" as LineupRole, reason: null };
@@ -131,7 +137,14 @@ export default function LineupScreen() {
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <Avatar id={member.userId} name={member.displayName} size={32} />
-                <Text style={[theme.typography.bodyStrong, { color: theme.colors.text, flex: 1 }]}>{member.displayName}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{member.displayName}</Text>
+                  {member.gender ? (
+                    <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
+                      {GENDER_LABEL[member.gender] ?? member.gender}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
               <SegmentedControl
                 options={ROLE_OPTIONS}

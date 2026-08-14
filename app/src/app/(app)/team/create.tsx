@@ -50,7 +50,7 @@ export default function CreateTeamScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: "Criar time" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Criar time" }} />
 
       <Controller
         control={control}

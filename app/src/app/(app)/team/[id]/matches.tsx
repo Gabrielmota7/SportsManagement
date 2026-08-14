@@ -19,7 +19,7 @@ export default function TeamMatchesScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: "Partidas" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Partidas" }} />
       <FlatList
         data={matches.data ?? []}
         keyExtractor={(item) => item.id}

@@ -10,6 +10,7 @@ import { messageForError } from "@/lib/errors/messages";
 import { formatTimeRemaining } from "@/lib/time/countdown";
 import { useSessionStore } from "@/lib/session/store";
 import { useMatchDetailQuery } from "@/features/match/queries";
+import { useTeamDetailQuery } from "@/features/team/queries";
 import { useCastVoteMutation, useRatingsQuery } from "@/features/voting/queries";
 
 export default function VotesScreen() {
@@ -27,18 +28,26 @@ export default function VotesScreen() {
 
   const match = matchDetail.data?.match;
   const participants = matchDetail.data?.participants ?? [];
+  const ownParticipant = useMemo(() => participants.find((p) => p.userId === userId), [participants, userId]);
+  // Ausencia so bloqueia quem votaria como ATLETA — comissao tecnica vota
+  // como COACH independente da propria escalacao (mesma regra do backend,
+  // VotingService.resolveVoterRoleAndWeight).
+  const ownTeamDetail = useTeamDetailQuery(ownParticipant?.teamId ?? "");
+  const viewerIsStaff = ownTeamDetail.data?.viewerRole === "HEAD_COACH" || ownTeamDetail.data?.viewerRole === "ASSISTANT_COACH";
+  const viewerCannotVote = ownParticipant?.lineupRole === "ABSENT" && !viewerIsStaff;
+
   const eligible = useMemo(
     () => participants.filter((p) => p.userId !== userId && p.lineupRole !== "ABSENT"),
     [participants, userId]
   );
   const ratingByUser = useMemo(() => new Map((ratings.data ?? []).map((r) => [r.userId, r])), [ratings.data]);
 
-  const votingOpen = match?.votingStatus === "OPEN";
+  const votingOpen = match?.votingStatus === "OPEN" && !viewerCannotVote;
 
   if (matchDetail.isLoading || !match) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Avaliação" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Avaliação" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -46,9 +55,15 @@ export default function VotesScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: "Avaliação" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Avaliação" }} />
 
-      {votingOpen && match.votingClosesAt ? (
+      {viewerCannotVote ? (
+        <View style={{ backgroundColor: theme.colors.surfaceAlt, borderRadius: theme.radii.md, padding: 12, marginBottom: 16 }}>
+          <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>
+            Você não participou desta partida, então não pode avaliar.
+          </Text>
+        </View>
+      ) : match.votingStatus === "OPEN" && match.votingClosesAt ? (
         <View style={{ backgroundColor: theme.colors.surfaceAlt, borderRadius: theme.radii.md, padding: 12, marginBottom: 16 }}>
           <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>
             Faltam {formatTimeRemaining(match.votingClosesAt)} pra fechar a janela de avaliação

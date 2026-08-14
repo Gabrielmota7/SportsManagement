@@ -1,5 +1,6 @@
 package com.sportsapp.match.dto
 
+import com.sportsapp.auth.domain.Gender
 import com.sportsapp.match.domain.AbsenceReason
 import com.sportsapp.match.domain.LineupRole
 import com.sportsapp.match.domain.MatchKind
@@ -54,6 +55,7 @@ data class MatchParticipantDto(
     val absenceReason: AbsenceReason?,
     val positionCode: String?,
     val jerseyNumber: Short?,
+    val gender: Gender?,
 )
 
 data class SetLineupRequest(

@@ -9,6 +9,7 @@ export interface UserProfileDto {
   isCoach: boolean;
   isAthlete: boolean;
   onboardingCompleted: boolean;
+  gender: "MALE" | "FEMALE" | "MIXED" | null;
 }
 
 /** Espelha com.sportsapp.auth.dto.AuthResponse. */

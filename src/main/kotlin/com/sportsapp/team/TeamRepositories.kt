@@ -26,6 +26,11 @@ interface TeamMemberRepository : JpaRepository<TeamMember, UUID> {
     fun existsByTeamIdAndJerseyNumberAndStatus(
         teamId: UUID, jerseyNumber: Short, status: MembershipStatus,
     ): Boolean
+
+    /** Quantos times a pessoa e comissao tecnica hoje — base do limite de 3 (ver TeamService.requireCoachSlotAvailable). */
+    fun countByUserIdAndStatusAndRoleIn(
+        userId: UUID, status: MembershipStatus, roles: List<TeamMemberRole>,
+    ): Long
 }
 
 interface TeamInviteRepository : JpaRepository<TeamInvite, UUID> {

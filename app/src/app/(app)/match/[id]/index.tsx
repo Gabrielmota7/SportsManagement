@@ -28,7 +28,7 @@ export default function MatchDetailScreen() {
   if (detail.isLoading || !detail.data) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Partida" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Partida" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -42,7 +42,7 @@ export default function MatchDetailScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: "Partida" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Partida" }} />
 
       <View style={{ alignItems: "center", marginTop: 8, marginBottom: 24, gap: 6 }}>
         <Text style={[theme.typography.heading, { color: theme.colors.text, textAlign: "center" }]}>

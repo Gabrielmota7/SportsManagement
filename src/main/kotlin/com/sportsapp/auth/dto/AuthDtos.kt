@@ -81,6 +81,7 @@ data class UserProfileDto(
     val isCoach: Boolean,
     val isAthlete: Boolean,
     val onboardingCompleted: Boolean,
+    val gender: Gender?,
 ) {
     companion object {
         fun from(u: User) = UserProfileDto(
@@ -93,6 +94,7 @@ data class UserProfileDto(
             isCoach = u.isCoach,
             isAthlete = u.isAthlete,
             onboardingCompleted = u.onboardingCompleted,
+            gender = u.gender,
         )
     }
 }

@@ -53,6 +53,7 @@ app:
     weight-coach: 3
     weight-referee: 1                   # arbitro opcional, peso baixo
     free-plan-max-owned-teams: 1
+    max-teams-as-coach: 3                # HEAD_COACH + ASSISTANT_COACH somados, contando o proprio time
     chat-window-hours: 48
     voting-window-hours: 72             # tempo pra votar apos o apito final; fecha sozinho
     email-verification-ttl-hours: 24

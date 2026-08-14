@@ -37,6 +37,7 @@ export interface MatchParticipantDto {
   absenceReason: AbsenceReason | null;
   positionCode: string | null;
   jerseyNumber: number | null;
+  gender: "MALE" | "FEMALE" | "MIXED" | null;
 }
 
 /** Espelha com.sportsapp.match.dto.MatchDetailDto. */

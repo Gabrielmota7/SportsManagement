@@ -356,5 +356,6 @@ class MatchService(
         absenceReason = p.absenceReason,
         positionCode = positionCode,
         jerseyNumber = p.jerseyNumber,
+        gender = u?.gender,
     )
 }

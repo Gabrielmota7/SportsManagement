@@ -29,6 +29,7 @@ class RatingCalculatorTest {
                     weightCoach = 3,
                     weightReferee = 1,
                     freePlanMaxOwnedTeams = 1,
+                    maxTeamsAsCoach = 3,
                     chatWindowHours = 48,
                     votingWindowHours = 72,
                     emailVerificationTtlHours = 24,

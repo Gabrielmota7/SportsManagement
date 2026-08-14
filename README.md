@@ -42,9 +42,9 @@ o schema é do Flyway, nunca do ORM.
 | GET | `/api/v1/users/search?q=...` | Bearer | Substring case-insensitive em apelido/nome, só `PUBLIC` |
 | POST | `/api/v1/teams` | Bearer | Criador vira `HEAD_COACH` |
 | GET | `/api/v1/teams/{id}` | Bearer | Lista de membros filtrada por privacidade |
-| POST | `/api/v1/teams/{id}/invite-link` | Bearer | Comissão técnica apenas |
+| POST | `/api/v1/teams/{id}/invite-link` | Bearer | Comissão técnica apenas. `roleGranted` escolhe ATHLETE ou ASSISTANT_COACH — nunca HEAD_COACH |
 | GET | `/api/v1/team-invites/{token}/preview` | Bearer | Resolve token → time sem consumir o convite. Alimenta a tela do deep link |
-| POST | `/api/v1/teams/{id}/join` | Bearer | Idempotente. Token vai no body |
+| POST | `/api/v1/teams/{id}/join` | Bearer | Idempotente. Token vai no body. `409 COACH_LIMIT_REACHED` se o convite concede comissão e a pessoa já é técnico no limite |
 | GET | `/api/v1/teams/{id}/members/pending` | Bearer | Fila de aprovação — comissão técnica apenas |
 | POST | `/api/v1/teams/{id}/members/{userId}/approve` | Bearer | `PENDING` → `ACTIVE`. `409` se não estiver pendente |
 | POST | `/api/v1/teams/{id}/members/{userId}/reject` | Bearer | `PENDING` → `REMOVED`. `409` se não estiver pendente |
@@ -476,6 +476,29 @@ existente:
   `id` do adversário. Decisão: a tela de criar partida usa só
   `awayTeamName` (adversário avulso) por enquanto; desafiar time
   cadastrado fica pra fatia futura junto de um endpoint de descoberta.
+
+**Limite de 3 times como comissão técnica por pessoa (`app.rules.max-teams-as-coach`),
+contando o próprio time criado.** Regra de negócio pedida pelo usuário depois
+de ver o protótipo: todo mundo pode ser atleta e técnico ao mesmo tempo (nos
+dois papéis globais, `isCoach`/`isAthlete`), mas uma pessoa só pode estar na
+comissão técnica (`HEAD_COACH` ou `ASSISTANT_COACH`) de até 3 times no total.
+Antes desta fatia, convite sempre concedia `ATHLETE` — agora
+`CreateInviteRequest.roleGranted` deixa escolher `ASSISTANT_COACH` também
+(nunca `HEAD_COACH`, que só existe por criação de time). O limite é checado em
+`TeamService.requireCoachSlotAvailable` — chamado tanto em `InviteService.join`
+(convite sem aprovação, vira `ACTIVE` na hora) quanto em
+`TeamService.approveMember` (convite com aprovação, vira `ACTIVE` só quando o
+técnico aprova) — nos dois pontos onde a associação realmente passa a valer,
+não na criação do convite ou no `PENDING`. `join()` também passou a exigir
+`user.isCoach` (não `isAthlete`) quando o convite concede comissão técnica —
+antes disso, um convite de comissão exigia erroneamente que a pessoa tivesse
+marcado "atleta" no onboarding.
+
+**`gender` do `User` já existia desde a Fase 0 do onboarding
+(`OnboardingRequest.gender`) mas nunca era devolvido em DTO nenhum e o app
+nunca perguntava.** Exposto agora em `UserProfileDto`, `TeamMemberDto` e
+`MatchParticipantDto` (naipe do atleta no elenco/escalação) — nenhuma
+migration, o campo e a coluna já existiam, só a resposta HTTP mudou.
 
 ## Próximas fatias
 

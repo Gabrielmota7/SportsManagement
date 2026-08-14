@@ -39,6 +39,21 @@ export const ERROR_MESSAGES: Record<string, string> = {
   NOT_PARTICIPANT: "Este atleta não participou desta partida.",
   JERSEY_TAKEN: "Esse número de camisa já está em uso.",
   WINNER_REQUIRED: "Escolha quem venceu a partida.",
+  NO_SELF_VOTE: "Você não pode avaliar a si mesmo.",
+  TARGET_NOT_PARTICIPANT: "Este atleta não participou desta partida.",
+  TARGET_DID_NOT_PLAY: "Não é possível avaliar quem não esteve presente.",
+  COMMENT_ONLY_COACH: "Só o técnico pode deixar comentário na avaliação.",
+  UNKNOWN_SPORT: "Esporte inválido ou indisponível.",
+  CATEGORY_UNAVAILABLE: "Categoria indisponível.",
+  ROLE_REQUIRED: "Seu perfil não tem permissão para isso.",
+  ONBOARDING_REQUIRED: "Complete seu cadastro antes de continuar.",
+  OPPONENT_REQUIRED: "Informe o adversário.",
+  UNKNOWN_OPPONENT_TEAM: "Time adversário não encontrado.",
+  SAME_TEAM: "O adversário não pode ser o mesmo time.",
+  SPORT_MISMATCH: "Os dois times precisam jogar o mesmo esporte.",
+  UNKNOWN_POSITION: "Posição inválida para este esporte.",
+  COACH_LIMIT_REACHED: "Você já é comissão técnica no limite de times permitido.",
+  INVALID_INVITE_ROLE: "Este convite não pode conceder esse papel.",
 };
 
 const FALLBACK_MESSAGE = "Algo deu errado. Tente novamente.";

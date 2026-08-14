@@ -48,6 +48,8 @@ data class AppProperties(
         val weightCoach: Int,
         val weightReferee: Int,
         val freePlanMaxOwnedTeams: Int,
+        /** HEAD_COACH + ASSISTANT_COACH somados, contando o proprio time — ver TeamService.requireCoachSlotAvailable. */
+        val maxTeamsAsCoach: Int,
         val chatWindowHours: Long,
         /** Janela pra votar depois que a partida termina. Fecha sozinha via job agendado. */
         val votingWindowHours: Long,

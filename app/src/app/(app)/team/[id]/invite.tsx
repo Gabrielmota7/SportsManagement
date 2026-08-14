@@ -13,13 +13,23 @@ const APPROVAL_OPTIONS = [
   { value: "false", label: "Entrar direto" },
 ];
 
+const ROLE_OPTIONS = [
+  { value: "ATHLETE", label: "Atleta" },
+  { value: "ASSISTANT_COACH", label: "Comissão técnica" },
+];
+
 export default function TeamInviteScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [requiresApproval, setRequiresApproval] = useState("true");
+  const [roleGranted, setRoleGranted] = useState("ATHLETE");
   const createInvite = useCreateInviteLinkMutation(id);
 
-  const generate = () => createInvite.mutate({ requiresApproval: requiresApproval === "true" });
+  const generate = () =>
+    createInvite.mutate({
+      requiresApproval: requiresApproval === "true",
+      roleGranted: roleGranted as "ATHLETE" | "ASSISTANT_COACH",
+    });
 
   const share = async () => {
     if (!createInvite.data) return;
@@ -28,7 +38,9 @@ export default function TeamInviteScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: "Convidar atletas" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Convidar atletas" }} />
+
+      <ChipSelect label="Convidar como" options={ROLE_OPTIONS} value={roleGranted} onChange={setRoleGranted} />
 
       <ChipSelect
         label="Entrada no time"
@@ -53,7 +65,8 @@ export default function TeamInviteScreen() {
               {createInvite.data.deepLink}
             </Text>
             <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
-              Expira em {new Date(createInvite.data.expiresAt).toLocaleDateString("pt-BR")}
+              {createInvite.data.roleGranted === "ASSISTANT_COACH" ? "Comissão técnica" : "Atleta"} · expira em{" "}
+              {new Date(createInvite.data.expiresAt).toLocaleDateString("pt-BR")}
               {createInvite.data.requiresApproval ? " · exige aprovação do técnico" : " · entrada automática"}
             </Text>
           </View>

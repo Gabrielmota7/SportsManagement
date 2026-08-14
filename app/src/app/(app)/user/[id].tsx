@@ -22,7 +22,7 @@ export default function AthleteProfileScreen() {
   if (profile.isLoading) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Perfil" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Perfil" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -31,7 +31,7 @@ export default function AthleteProfileScreen() {
   if (profile.isError || !profile.data) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Perfil" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Perfil" }} />
         <Text style={[theme.typography.body, { color: theme.colors.danger }]}>{messageForError(profile.error)}</Text>
       </Screen>
     );
@@ -47,7 +47,7 @@ export default function AthleteProfileScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: p.displayName }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: p.displayName }} />
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: "center", marginTop: 8, marginBottom: 24, gap: 10 }}>
           <Avatar id={p.userId} name={p.displayName} size={80} />

@@ -45,6 +45,8 @@ data class TeamMemberDto(
     val status: MembershipStatus,
     val jerseyNumber: Short?,
     val joinedAt: Instant,
+    /** Naipe do atleta — null se ele nunca completou essa etapa do onboarding. */
+    val gender: Gender?,
 )
 
 data class CreateInviteRequest(
@@ -52,6 +54,8 @@ data class CreateInviteRequest(
     @field:Min(1) val maxUses: Int? = null,
     val requiresApproval: Boolean = true,
     val revokePrevious: Boolean = true,
+    /** Papel concedido a quem entrar. HEAD_COACH nunca e aceito aqui — so por criacao de time. */
+    val roleGranted: TeamMemberRole = TeamMemberRole.ATHLETE,
 )
 
 data class InviteDto(
@@ -62,6 +66,7 @@ data class InviteDto(
     val expiresAt: Instant,
     val maxUses: Int?,
     val requiresApproval: Boolean,
+    val roleGranted: TeamMemberRole,
 )
 
 /** Devolvido pelo preview do convite — o suficiente pra decidir se entra, sem consumir o token. */
@@ -72,6 +77,7 @@ data class InvitePreviewDto(
     val logoUrl: String?,
     val requiresApproval: Boolean,
     val expiresAt: Instant,
+    val roleGranted: TeamMemberRole,
 )
 
 data class JoinTeamRequest(

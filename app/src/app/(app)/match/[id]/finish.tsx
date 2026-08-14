@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/http/errors";
 import { messageForError } from "@/lib/errors/messages";
 import { useFinishMatchMutation, useMatchDetailQuery } from "@/features/match/queries";
 import { finishMatchSchema, type FinishMatchFormValues } from "@/features/match/schemas";
+import { scoreUnitLabel } from "@/features/match/labels";
 
 export default function FinishMatchScreen() {
   const theme = useTheme();
@@ -54,18 +55,19 @@ export default function FinishMatchScreen() {
   if (matchDetail.isLoading || !matchDetail.data) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Finalizar partida" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Finalizar partida" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
   }
 
   const { match } = matchDetail.data;
+  const unit = scoreUnitLabel(match.sportCode);
 
   if (needsWinner && pendingScores) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Quem venceu?" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Quem venceu?" }} />
         <Text style={[theme.typography.body, { color: theme.colors.text, marginBottom: 20 }]}>
           Placar {pendingScores.homeScore} x {pendingScores.awayScore} empata — esta partida exige um vencedor.
         </Text>
@@ -90,14 +92,14 @@ export default function FinishMatchScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: "Finalizar partida" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Finalizar partida" }} />
 
       <Controller
         control={control}
         name="homeScore"
         render={({ field }) => (
           <TextField
-            label={`Gols ${match.homeTeamName}`}
+            label={`${unit} ${match.homeTeamName}`}
             keyboardType="number-pad"
             value={field.value}
             onChangeText={field.onChange}
@@ -110,7 +112,7 @@ export default function FinishMatchScreen() {
         name="awayScore"
         render={({ field }) => (
           <TextField
-            label={`Gols ${match.awayTeamName ?? "adversário"}`}
+            label={`${unit} ${match.awayTeamName ?? "adversário"}`}
             keyboardType="number-pad"
             value={field.value}
             onChangeText={field.onChange}

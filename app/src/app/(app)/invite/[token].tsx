@@ -35,7 +35,7 @@ export default function InviteLandingScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: "Convite" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Convite" }} />
 
       {preview.isLoading ? (
         <ActivityIndicator color={theme.colors.primary} />
@@ -48,6 +48,7 @@ export default function InviteLandingScreen() {
             Entrar em {preview.data.teamName}?
           </Text>
           <Text style={[theme.typography.body, { color: theme.colors.textMuted, textAlign: "center" }]}>
+            Você entrará como {preview.data.roleGranted === "ASSISTANT_COACH" ? "comissão técnica" : "atleta"}.{" "}
             {preview.data.requiresApproval
               ? "Sua entrada precisará ser aprovada pelo técnico."
               : "Você entra imediatamente no time."}

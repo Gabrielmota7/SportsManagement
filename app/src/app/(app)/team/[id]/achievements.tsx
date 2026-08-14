@@ -19,7 +19,7 @@ export default function TeamAchievementsScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: "Conquistas" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Conquistas" }} />
       <FlatList
         data={achievements.data ?? []}
         keyExtractor={(item) => item.championshipId}

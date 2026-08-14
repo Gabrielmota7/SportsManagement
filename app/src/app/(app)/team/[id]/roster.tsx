@@ -19,6 +19,12 @@ const ROLE_LABEL: Record<string, string> = {
   ATHLETE: "Atleta",
 };
 
+const GENDER_LABEL: Record<string, string> = {
+  MALE: "Masculino",
+  FEMALE: "Feminino",
+  MIXED: "Misto",
+};
+
 export default function TeamRosterScreen() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,7 +37,7 @@ export default function TeamRosterScreen() {
   if (detail.isLoading || !detail.data) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Elenco" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Elenco" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -39,7 +45,7 @@ export default function TeamRosterScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: true, title: "Elenco" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Elenco" }} />
       <ScrollView showsVerticalScrollIndicator={false}>
         {isStaff && pending.data && pending.data.length > 0 ? (
           <View style={{ marginBottom: 24 }}>
@@ -59,7 +65,13 @@ export default function TeamRosterScreen() {
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <Avatar id={member.userId} name={member.displayName} size={36} />
-                  <Text style={[theme.typography.bodyStrong, { color: theme.colors.text, flex: 1 }]}>{member.displayName}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{member.displayName}</Text>
+                    <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
+                      Entrando como {ROLE_LABEL[member.role] ?? member.role}
+                      {member.gender ? ` · ${GENDER_LABEL[member.gender] ?? member.gender}` : ""}
+                    </Text>
+                  </View>
                 </View>
                 {approve.isError ? (
                   <Text style={{ color: theme.colors.danger, fontSize: 12 }}>{messageForError(approve.error)}</Text>
@@ -106,6 +118,7 @@ export default function TeamRosterScreen() {
                 <Text style={[theme.typography.bodyStrong, { color: theme.colors.text }]}>{member.displayName}</Text>
                 <Text style={[theme.typography.caption, { color: theme.colors.textMuted }]}>
                   {ROLE_LABEL[member.role] ?? member.role}
+                  {member.gender ? ` · ${GENDER_LABEL[member.gender] ?? member.gender}` : ""}
                   {member.jerseyNumber != null ? ` · #${member.jerseyNumber}` : ""}
                 </Text>
               </View>

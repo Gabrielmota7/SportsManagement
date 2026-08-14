@@ -73,9 +73,9 @@ pela mensagem**.
 | GET | `/users/me/teams` | aba Meus times; exclui temporários; traz `role` + `memberCount` |
 | POST | `/teams` | 409 `PLAN_LIMIT_REACHED` (limite 1 no plano free) |
 | GET | `/teams/{id}` | membros filtrados por privacidade; `viewerRole` |
-| POST | `/teams/{id}/invite-link` | devolve `url` + `deepLink` (token só aqui, 1x) |
-| GET | `/team-invites/{token}/preview` | resolve token → time sem consumir; token no path (igual o link) |
-| POST | `/teams/{id}/join` | **token no BODY**, nunca na URL |
+| POST | `/teams/{id}/invite-link` | devolve `url` + `deepLink` (token só aqui, 1x). `roleGranted`: ATHLETE ou ASSISTANT_COACH, nunca HEAD_COACH |
+| GET | `/team-invites/{token}/preview` | resolve token → time sem consumir; token no path (igual o link); traz `roleGranted` |
+| POST | `/teams/{id}/join` | **token no BODY**, nunca na URL. 409 `COACH_LIMIT_REACHED` se convite de comissão e pessoa já é técnico em 3 times |
 | GET | `/teams/{id}/members/pending` · POST `.../approve` · `.../reject` | fila de aprovação, staff-only, 409 se não pendente |
 | GET | `/teams/{id}/achievements` | colocações, só o sistema grava |
 | GET | `/teams/{id}/championship-invites` | convites pendentes do time |
@@ -335,6 +335,35 @@ opção única — esporte/categoria/gênero na criação de time) e
 `SegmentedControl` (Titular/Banco/Ausente na escalação), ambos usados por
 padrões que já se repetiam 2-3 vezes antes de virar componente, não
 antecipados.
+
+**Rodada de feedback pós-demo (mesmo dia)** — usuário testou o protótipo e
+pediu 4 ajustes, todos feitos e verificados (curl + browser, incluindo o
+caso-limite exato do cap de técnico):
+1. Atleta/comissão ausente não pode ser alvo de voto — já valia no backend;
+   o que faltava era o front bloquear proativamente quando o **próprio
+   avaliador** está ausente (`match/[id]/votes.tsx`). Comissão técnica NÃO é
+   bloqueada pela própria ausência (vota como COACH, não como ATLETA — regra
+   já existente em `VotingService.resolveVoterRoleAndWeight`, só documentada
+   agora no front).
+2. Placar da tela de finalizar usa "Sets" pra vôlei/vôlei de praia em vez de
+   "Gols" (`features/match/labels.ts`, branch por `sportCode`).
+3. Deep link agora atravessa cadastro/onboarding: o token é capturado do
+   `Linking.getInitialURL()` antes do guard de auth descartar a rota, fica
+   num store à parte (`lib/session/pendingInvite.ts`) e redireciona pro
+   convite assim que a sessão fica pronta — não passa mais pela Home.
+4. **Limite de 3 times como comissão técnica por pessoa** + convite agora
+   escolhe o papel (atleta ou comissão) — ver README, seção de decisões, pro
+   detalhe da regra e de onde o limite é checado.
+5. **Naipe (gênero) exposto no elenco e na escalação** — `User.gender` já
+   existia desde a Fase 0 mas nunca tinha UI nem DTO; agora tem etapa no
+   onboarding (`(onboarding)/birthdate.tsx`, junto da data de nascimento) e
+   aparece em `roster.tsx`/`lineup.tsx`.
+
+Também confirmado que o botão voltar já funcionava (o "sumiço" relatado era
+artefato de teste, navegação direta por URL reseta o histórico do browser) —
+mesmo assim, fixado `headerBackVisible: true` explícito em todas as telas da
+Fase 2 como reforço, já que o teste original foi feito no app nativo onde não
+dava pra descartar 100% uma diferença de plataforma.
 
 ### Fase 3 — Vertical campeonato
 Criar (com `format`, `thirdPlaceMatch`) · convidar time / criar time avulso ·

@@ -21,7 +21,7 @@ export default function TeamOverviewScreen() {
   if (detail.isLoading || !detail.data) {
     return (
       <Screen>
-        <Stack.Screen options={{ headerShown: true, title: "Time" }} />
+        <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Time" }} />
         <ActivityIndicator color={theme.colors.primary} />
       </Screen>
     );
@@ -32,7 +32,7 @@ export default function TeamOverviewScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: team.name }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: team.name }} />
 
       <View style={{ alignItems: "center", marginTop: 16, marginBottom: 24, gap: 10 }}>
         <Avatar id={team.id} name={team.name} size={72} />

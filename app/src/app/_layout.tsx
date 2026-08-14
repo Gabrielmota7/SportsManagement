@@ -3,8 +3,10 @@ import { ActivityIndicator, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
+import * as Linking from "expo-linking";
 import { bootSession } from "../lib/session/boot";
 import { useSessionStore } from "../lib/session/store";
+import { usePendingInviteStore } from "../lib/session/pendingInvite";
 import { useTheme } from "../lib/design/theme";
 
 const queryClient = new QueryClient({
@@ -30,6 +32,13 @@ function RootNavigator() {
     if (!bootStarted) {
       setBootStarted(true);
       void bootSession();
+      // Se o app abriu por um deep link de convite, guarda o token antes do
+      // guard de auth ter chance de descartar a rota original (não
+      // autenticado -> cai em (auth), o /invite/{token} nunca chega a montar).
+      void Linking.getInitialURL().then((url) => {
+        const match = url?.match(/\/invite\/([^/?#]+)/);
+        if (match) usePendingInviteStore.getState().setToken(match[1]);
+      });
     }
   }, [bootStarted]);
 

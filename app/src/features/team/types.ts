@@ -30,6 +30,8 @@ export interface TeamMemberDto {
   status: MembershipStatus;
   jerseyNumber: number | null;
   joinedAt: string;
+  /** Naipe do atleta — null se ele nunca completou essa etapa do onboarding. */
+  gender: Gender | null;
 }
 
 /** Espelha com.sportsapp.team.dto.TeamDetailDto. */
@@ -60,6 +62,8 @@ export interface CreateInviteRequest {
   maxUses?: number;
   requiresApproval?: boolean;
   revokePrevious?: boolean;
+  /** Papel concedido a quem entrar. HEAD_COACH nunca é aceito aqui. */
+  roleGranted?: TeamMemberRole;
 }
 
 /** Espelha com.sportsapp.team.dto.InviteDto. */
@@ -70,6 +74,7 @@ export interface InviteDto {
   expiresAt: string;
   maxUses: number | null;
   requiresApproval: boolean;
+  roleGranted: TeamMemberRole;
 }
 
 /** Espelha com.sportsapp.team.dto.InvitePreviewDto. */
@@ -80,6 +85,7 @@ export interface InvitePreviewDto {
   logoUrl: string | null;
   requiresApproval: boolean;
   expiresAt: string;
+  roleGranted: TeamMemberRole;
 }
 
 /** Espelha com.sportsapp.team.dto.JoinTeamRequest. */

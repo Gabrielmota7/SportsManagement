@@ -180,8 +180,28 @@ class TeamService(
     fun approveMember(teamId: UUID, userId: UUID, actorId: UUID): TeamMemberDto {
         requireStaff(teamId, actorId)
         val member = requirePendingMember(teamId, userId)
+        if (member.role != TeamMemberRole.ATHLETE) requireCoachSlotAvailable(userId)
         member.status = MembershipStatus.ACTIVE
         return toMemberDto(member, users.findById(userId).orElse(null))
+    }
+
+    /**
+     * Convite de comissao tecnica so vira ACTIVE se a pessoa nao estourar o
+     * limite de times como tecnico (proprio + convites aceitos em outros).
+     * Chamado daqui (aprovacao) e de InviteService.join (entrada direta,
+     * sem exigir aprovacao).
+     */
+    fun requireCoachSlotAvailable(userId: UUID) {
+        val current = members.countByUserIdAndStatusAndRoleIn(
+            userId, MembershipStatus.ACTIVE, listOf(TeamMemberRole.HEAD_COACH, TeamMemberRole.ASSISTANT_COACH),
+        )
+        if (current >= props.rules.maxTeamsAsCoach) {
+            throw Errors.conflict(
+                "COACH_LIMIT_REACHED",
+                "Voce ja e comissao tecnica em ${props.rules.maxTeamsAsCoach} times — o limite atual da plataforma.",
+                mapOf("currentCount" to current, "limit" to props.rules.maxTeamsAsCoach),
+            )
+        }
     }
 
     @Transactional
@@ -221,5 +241,6 @@ class TeamService(
         status = m.status,
         jerseyNumber = m.jerseyNumber,
         joinedAt = m.joinedAt,
+        gender = u?.gender,
     )
 }

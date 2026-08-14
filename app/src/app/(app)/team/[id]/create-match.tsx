@@ -43,7 +43,7 @@ export default function CreateMatchScreen() {
 
   return (
     <Screen scroll>
-      <Stack.Screen options={{ headerShown: true, title: "Criar partida" }} />
+      <Stack.Screen options={{ headerShown: true, headerBackVisible: true, title: "Criar partida" }} />
 
       <Text style={[theme.typography.caption, { color: theme.colors.textMuted, marginBottom: 16 }]}>
         Adversário avulso — desafiar um time já cadastrado no app chega numa fatia futura.
