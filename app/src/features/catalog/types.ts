@@ -13,3 +13,16 @@ export interface AgeCategoryDto {
   minAge: number | null;
   maxAge: number | null;
 }
+
+export type StatDataType = "INTEGER" | "DECIMAL" | "PERCENTAGE";
+export type StatAggregation = "SUM" | "AVG" | "MAX";
+
+/** Espelha com.sportsapp.catalog.dto.StatDefinitionDto. */
+export interface StatDefinitionDto {
+  code: string;
+  label: string;
+  dataType: StatDataType;
+  aggregation: StatAggregation;
+  higherIsBetter: boolean;
+  isRankable: boolean;
+}

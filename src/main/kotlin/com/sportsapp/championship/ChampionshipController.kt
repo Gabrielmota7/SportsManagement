@@ -126,7 +126,7 @@ class ChampionshipController(
     @PostMapping("/championships/{id}/draw-knockout")
     fun drawKnockout(@PathVariable id: UUID): DrawResultDto = drawService.startKnockoutPhase(id, CurrentUser.id())
 
-    /** GET /api/v1/championships/{id}/standings — so campeonato GROUP_KNOCKOUT */
+    /** GET /api/v1/championships/{id}/standings — LEAGUE (1 tabela) e GROUP_KNOCKOUT (1 por grupo); KNOCKOUT nao tem */
     @GetMapping("/championships/{id}/standings")
     fun standings(@PathVariable id: UUID): List<GroupStandingsDto> = drawService.groupStandings(id)
 

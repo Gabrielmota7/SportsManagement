@@ -101,6 +101,16 @@ data class MyTeamDto(
     val memberCount: Long,
 )
 
+/** Resultado de GET /teams/search — o suficiente pra decidir se convida pro campeonato. */
+data class TeamSearchResultDto(
+    val id: UUID,
+    val name: String,
+    val sportCode: String,
+    val logoUrl: String?,
+    val category: String,
+    val city: String?,
+)
+
 data class TeamAchievementDto(
     val championshipId: UUID,
     val championshipName: String,

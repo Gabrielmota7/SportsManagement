@@ -62,6 +62,11 @@ export default function TeamOverviewScreen() {
           <>
             <Button label="Convidar atletas" onPress={() => router.push(`/team/${id}/invite`)} />
             <Button label="Criar partida" onPress={() => router.push(`/team/${id}/create-match`)} />
+            <Button
+              label="Convites de campeonato"
+              variant="secondary"
+              onPress={() => router.push(`/team/${id}/championship-invites`)}
+            />
           </>
         ) : null}
       </View>

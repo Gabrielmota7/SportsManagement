@@ -11,6 +11,7 @@ import com.sportsapp.common.AppProperties
 import com.sportsapp.common.Errors
 import com.sportsapp.team.domain.*
 import com.sportsapp.team.dto.*
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -145,6 +146,32 @@ class TeamService(
                 memberCount = members.countByTeamIdAndStatus(team.id, MembershipStatus.ACTIVE),
             )
         }.sortedBy { it.team.name }
+    }
+
+    /**
+     * GET /teams/search — acha o id de um time de terceiros pra convidar pra
+     * campeonato. `sportCode` invalido/inativo devolve lista vazia em vez de
+     * erro (nao vale a pena travar a busca por um filtro que nao bateu).
+     */
+    @Transactional(readOnly = true)
+    fun searchTeams(rawQuery: String, sportCode: String?): List<TeamSearchResultDto> {
+        val query = rawQuery.trim()
+        if (query.length < 2) {
+            throw Errors.unprocessable("QUERY_TOO_SHORT", "Digite pelo menos 2 caracteres pra buscar.")
+        }
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+        val sportId = sportCode?.let {
+            sports.findByCodeAndIsActiveTrue(it)?.id ?: return emptyList()
+        }
+        val results = teams.search(escaped, sportId, PageRequest.of(0, 20))
+        val sportCodeById = sports.findAllById(results.map { it.sportId }.toSet()).associateBy { it.id }
+        return results.map {
+            TeamSearchResultDto(
+                id = it.id, name = it.name, sportCode = sportCodeById[it.sportId]?.code ?: "UNKNOWN",
+                logoUrl = it.logoUrl, category = it.category, city = it.city,
+            )
+        }
     }
 
     /** Times ativos do usuario, incluindo temporarios — base da agenda unificada de partidas. */

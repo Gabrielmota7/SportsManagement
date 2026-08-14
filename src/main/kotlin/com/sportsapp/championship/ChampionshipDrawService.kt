@@ -436,26 +436,34 @@ class ChampionshipDrawService(
         return buildBracket(championship, rankedTeamIds, actorId, req, roundOffsetBase)
     }
 
+    /**
+     * LEAGUE trata o campeonato inteiro como um grupo implicito (groupIndex=0
+     * na resposta, sem grupo de verdade). GROUP_KNOCKOUT continua uma tabela
+     * por grupo sorteado. KNOCKOUT puro nao tem classificacao — so chaveamento.
+     */
     @Transactional(readOnly = true)
     fun groupStandings(championshipId: UUID): List<GroupStandingsDto> {
         val championship = championships.findByIdAndDeletedAtIsNull(championshipId) ?: throw Errors.notFound("Campeonato")
-        if (championship.format != ChampionshipFormat.GROUP_KNOCKOUT) {
-            throw Errors.unprocessable("NOT_A_GROUP_KNOCKOUT_CHAMPIONSHIP", "Este campeonato nao tem fase de grupos.")
+        return when (championship.format) {
+            ChampionshipFormat.KNOCKOUT ->
+                throw Errors.unprocessable("NO_STANDINGS_FOR_FORMAT", "Campeonato mata-mata nao tem classificacao — veja o chaveamento.")
+            ChampionshipFormat.LEAGUE ->
+                listOf(GroupStandingsDto(groupIndex = 0, rows = toStandingRows(leagueStandingsInternal(championshipId))))
+            ChampionshipFormat.GROUP_KNOCKOUT -> {
+                val groupIndexes = teamEntries.findByChampionshipId(championshipId).mapNotNull { it.groupIndex }.distinct().sorted()
+                groupIndexes.map { g -> GroupStandingsDto(groupIndex = g, rows = toStandingRows(standingsInternal(championshipId, g))) }
+            }
         }
-        val groupIndexes = teamEntries.findByChampionshipId(championshipId).mapNotNull { it.groupIndex }.distinct().sorted()
-        return groupIndexes.map { g ->
-            val rows = standingsInternal(championshipId, g)
-            val teamById = teams.findAllById(rows.map { it.teamId }).associateBy { it.id }
-            GroupStandingsDto(
-                groupIndex = g,
-                rows = rows.map {
-                    StandingRowDto(
-                        teamId = it.teamId, teamName = teamById[it.teamId]?.name ?: "Equipe",
-                        played = it.played, won = it.won, drawn = it.drawn, lost = it.lost,
-                        goalsFor = it.goalsFor, goalsAgainst = it.goalsAgainst, goalDiff = it.goalDiff,
-                        points = it.points,
-                    )
-                },
+    }
+
+    private fun toStandingRows(rows: List<StandingsCalculator.Row>): List<StandingRowDto> {
+        val teamById = teams.findAllById(rows.map { it.teamId }).associateBy { it.id }
+        return rows.map {
+            StandingRowDto(
+                teamId = it.teamId, teamName = teamById[it.teamId]?.name ?: "Equipe",
+                played = it.played, won = it.won, drawn = it.drawn, lost = it.lost,
+                goalsFor = it.goalsFor, goalsAgainst = it.goalsAgainst, goalDiff = it.goalDiff,
+                points = it.points,
             )
         }
     }
@@ -464,6 +472,13 @@ class ChampionshipDrawService(
         val groupTeamEntries = teamEntries.findByChampionshipIdAndGroupIndex(championshipId, groupIndex)
         val finished = matches.findByChampionshipIdAndGroupIndexAndStatus(championshipId, groupIndex, MatchStatus.FINISHED)
         return StandingsCalculator.compute(groupTeamEntries, finished)
+    }
+
+    private fun leagueStandingsInternal(championshipId: UUID): List<StandingsCalculator.Row> {
+        val acceptedEntries = teamEntries.findByChampionshipId(championshipId)
+            .filter { it.status == ChampionshipTeamStatus.ACCEPTED && it.groupIndex == null }
+        val finished = matches.findByChampionshipIdAndGroupIndexIsNullAndStatus(championshipId, MatchStatus.FINISHED)
+        return StandingsCalculator.compute(acceptedEntries, finished)
     }
 
     @Transactional(readOnly = true)

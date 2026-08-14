@@ -72,7 +72,8 @@ o schema é do Flyway, nunca do ORM.
 | POST | `/api/v1/championships/{id}/draw` | Bearer | Sorteio — só uma vez, com o campeonato `IN_PROGRESS`. Em `GROUP_KNOCKOUT` exige `groupCount`/`qualifiersPerGroup` no body |
 | GET | `/api/v1/championships/{id}/bracket` | Bearer | Chaveamento do mata-mata (`format = KNOCKOUT` ou `GROUP_KNOCKOUT`) |
 | POST | `/api/v1/championships/{id}/draw-knockout` | Bearer | Gera a fase final a partir da classificação dos grupos. Só `GROUP_KNOCKOUT`; idempotente (`409` se já gerada) |
-| GET | `/api/v1/championships/{id}/standings` | Bearer | Classificação por grupo. Só `GROUP_KNOCKOUT` |
+| GET | `/api/v1/championships/{id}/standings` | Bearer | Classificação — `LEAGUE` (1 tabela, grupo implícito) e `GROUP_KNOCKOUT` (1 por grupo); `KNOCKOUT` puro não tem |
+| GET | `/api/v1/teams/search?q=&sportCode=` | Bearer | Substring case-insensitive no nome, exclui time temporário. `sportCode` filtra opcional |
 | POST | `/api/v1/users/me/devices` | Bearer | Registra/atualiza device (upsert por `fcmToken`) |
 | DELETE | `/api/v1/users/me/devices?fcmToken=...` | Bearer | Desregistra — token na query, não no path |
 | GET | `/api/v1/users/me/notification-preferences` | Bearer | Todos os tipos; sem linha no banco = habilitado |
@@ -500,16 +501,42 @@ nunca perguntava.** Exposto agora em `UserProfileDto`, `TeamMemberDto` e
 `MatchParticipantDto` (naipe do atleta no elenco/escalação) — nenhuma
 migration, o campo e a coluna já existiam, só a resposta HTTP mudou.
 
+**2 lacunas de backend achadas construindo a Fase 3 do app (vertical
+campeonato)** — bem menos que a Fase 2 porque a maior parte do backend de
+campeonato (grupos, mata-mata, disputa de 3º lugar, estatística, prêmios,
+conquistas, perfil) já tinha sido implementada numa fatia anterior, sem
+frontend nenhum ainda consumindo. Nenhuma das duas lacunas exigiu migration:
+- `GET /championships/{id}/standings` só existia pra `GROUP_KNOCKOUT`
+  (`422 NOT_A_GROUP_KNOCKOUT_CHAMPIONSHIP` pra qualquer outro formato) —
+  a lógica de cálculo (`StandingsCalculator.compute`) já era genérica, só
+  nunca tinha sido exposta por HTTP pra liga. `ChampionshipDrawService.groupStandings`
+  agora trata `LEAGUE` como um grupo implícito (todo time `ACCEPTED` com
+  `groupIndex == null`, partidas com `groupIndex == null`), devolvendo o
+  mesmo `List<GroupStandingsDto>` com 1 elemento (`groupIndex = 0`, sem
+  grupo de verdade). Só `KNOCKOUT` puro continua sem classificação
+  (`422 NO_STANDINGS_FOR_FORMAT` — renomeado, o código antigo não fazia
+  mais sentido cobrindo só um caso).
+- **Sem busca de time pra convidar pra campeonato** — mesma lacuna que a
+  Fase 2 já tinha identificado e adiado (usuário confirmou no feedback
+  pós-demo que ficaria pra Fase 3). `GET /teams/search?q=&sportCode=`
+  espelha exatamente `AuthService.searchUsers`/`UserRepository.search`
+  (`QUERY_TOO_SHORT` com menos de 2 chars, escape de `%`/`_` antes do
+  `LIKE`, top 20, sem paginação de verdade) — só sem visibilidade a
+  filtrar (time não tem `profileVisibility` como usuário), e com
+  `sportCode` como filtro opcional (facilita achar time compatível, já
+  que `inviteTeam` rejeita `SPORT_MISMATCH` de qualquer forma).
+
 ## Próximas fatias
 
-> **Foco atual: app mobile (React Native + Expo).** Fases 0, 1 e 2 estão
-> prontas — ver `docs/FRONTEND_PLAN.md`. Fase 2 entregou a vertical
-> time/atleta ponta a ponta (criar time → convite/deep link → aprovação →
-> partida → escalação → finalizar → votação → perfil de carreira),
-> verificada com dois usuários reais no browser contra a API local, não só
-> lida no código. Só falta a **vertical campeonato** (Fase 3) e polimento
-> de demo (Fase 4) — nenhuma das duas gera fatia de backend, exceto o que
-> estiver listado abaixo como P1/P2 do plano.
+> **Foco atual: app mobile (React Native + Expo).** Fases 0, 1, 2 e 3 estão
+> prontas — ver `docs/FRONTEND_PLAN.md`. Fase 3 entregou a vertical
+> campeonato ponta a ponta (criar → convidar/criar time avulso → inscrever
+> elenco → iniciar → sortear → chaveamento/classificação/leaderboards →
+> registrar estatística → finalizar → conquistas e prêmios automáticos no
+> time e no perfil), verificada contra a API local (curl pro fluxo em
+> massa + browser pras telas novas). Só falta o polimento de demo (Fase 4)
+> — não deve gerar fatia de backend, exceto o que estiver listado abaixo
+> como P1/P2 do plano.
 
 Ainda pendentes do plano de front-end (P1/P2, nenhum bloqueante):
 paginação nas listas de partidas/leaderboard, filtrar leaderboard vazio no
@@ -538,10 +565,14 @@ deslogar).
    entregue nesta fatia) é o que dá valor pro atleta amador acumular
    trajeto num único app, e o convite direto é o que traz esse atleta pra
    dentro contando com esse histórico.
-4. **Busca/descoberta de time de terceiros** — hoje só dá pra achar um
-   time pelo `id` exato. Bloqueia "desafiar time cadastrado" na criação de
-   partida (Fase 2 do app usa só adversário avulso por nome) e qualquer
-   fluxo futuro de convite direto pra time.
+4. **Revogar time já convidado/aceito de um campeonato** —
+   `ChampionshipTeamStatus.REVOKED` existe no enum mas nenhum código o usa
+   ainda; hoje só o time convidado pode recusar (`respond`), a comissão do
+   campeonato não tem como remover.
+5. **Catálogo de posições por esporte** (`GET /sports/{code}/positions`) —
+   `positionCode` já é aceito e validado em endpoints que criam
+   participante/jogador, mas não existe rota pra listar as opções; a UI
+   deixa o campo opcional/omitido desde a Fase 2.
 
 Próxima migration livre é V11 (V3 login manual, V4 fix de `email`, V5
 campeonatos, V6 partida de campeonato, V7 sorteio liga/mata-mata, V8

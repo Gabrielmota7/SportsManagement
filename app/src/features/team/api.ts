@@ -11,6 +11,7 @@ import type {
   TeamDetailDto,
   TeamDto,
   TeamMemberDto,
+  TeamSearchResultDto,
 } from "./types";
 import type { PendingChampionshipInviteDto } from "../championship/types";
 
@@ -30,4 +31,6 @@ export const teamApi = {
     http.post<void>(`/teams/${teamId}/members/${userId}/reject`),
   championshipInvites: (teamId: string) =>
     http.get<PendingChampionshipInviteDto[]>(`/teams/${teamId}/championship-invites`),
+  search: (q: string, sportCode?: string) =>
+    http.get<TeamSearchResultDto[]>("/teams/search", { q, sportCode }),
 };

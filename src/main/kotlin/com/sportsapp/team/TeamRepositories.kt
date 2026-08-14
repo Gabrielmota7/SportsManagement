@@ -2,6 +2,7 @@ package com.sportsapp.team
 
 import com.sportsapp.team.domain.*
 import jakarta.persistence.LockModeType
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -14,6 +15,18 @@ interface TeamRepository : JpaRepository<Team, UUID> {
 
     /** Time temporario de campeonato nao conta pro limite de equipes do plano do dono. */
     fun countByOwnerUserIdAndDeletedAtIsNullAndIsTemporaryFalse(ownerUserId: UUID): Long
+
+    /**
+     * Substring case-insensitive no nome. `q` ja vem com % / _ escapados.
+     * Time temporario de campeonato nunca aparece (nao e um time "de verdade" pra convidar).
+     * `sportId` nulo = sem filtro de esporte.
+     */
+    @Query(
+        "select t from Team t where t.deletedAt is null and t.isTemporary = false " +
+            "and lower(t.name) like lower(concat('%', :q, '%')) escape '\\' " +
+            "and (:sportId is null or t.sportId = :sportId) order by t.name"
+    )
+    fun search(@Param("q") q: String, @Param("sportId") sportId: Short?, pageable: Pageable): List<Team>
 }
 
 interface TeamMemberRepository : JpaRepository<TeamMember, UUID> {

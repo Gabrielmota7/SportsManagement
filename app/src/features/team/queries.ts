@@ -10,6 +10,7 @@ export const teamKeys = {
   pendingMembers: (teamId: string) => ["team", "pendingMembers", teamId] as const,
   championshipInvites: (teamId: string) => ["team", "championshipInvites", teamId] as const,
   invitePreview: (token: string) => ["team", "invitePreview", token] as const,
+  search: (q: string, sportCode?: string) => ["team", "search", q, sportCode ?? null] as const,
 };
 
 export function useMyTeamsQuery() {
@@ -95,6 +96,15 @@ export function useRejectMemberMutation(teamId: string) {
       queryClient.invalidateQueries({ queryKey: teamKeys.pendingMembers(teamId) });
       queryClient.invalidateQueries({ queryKey: teamKeys.detail(teamId) });
     },
+  });
+}
+
+/** `query` deve vir só a partir de 2 caracteres — mesma regra do backend (QUERY_TOO_SHORT). */
+export function useTeamSearchQuery(query: string, sportCode?: string) {
+  return useQuery({
+    queryKey: teamKeys.search(query, sportCode),
+    queryFn: () => teamApi.search(query, sportCode),
+    enabled: query.trim().length >= 2,
   });
 }
 

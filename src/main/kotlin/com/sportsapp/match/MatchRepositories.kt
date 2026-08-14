@@ -43,6 +43,9 @@ interface MatchRepository : JpaRepository<Match, UUID> {
     fun countByChampionshipIdAndGroupIndexIsNotNullAndStatusNot(championshipId: UUID, status: MatchStatus): Long
 
     fun findByChampionshipIdAndGroupIndexAndStatus(championshipId: UUID, groupIndex: Short, status: MatchStatus): List<Match>
+
+    /** Classificacao de LIGA: partidas fora de fase de grupos (groupIndex nulo). */
+    fun findByChampionshipIdAndGroupIndexIsNullAndStatus(championshipId: UUID, status: MatchStatus): List<Match>
 }
 
 interface MatchParticipantRepository : JpaRepository<MatchParticipant, UUID> {

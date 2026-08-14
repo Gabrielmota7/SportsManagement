@@ -12,7 +12,7 @@ não precisa reanalisar o backend pra começar. Complementa o
 | **0** | Backend: rotas `/users/me/*`, fix da escalação, CORS, health check | ✅ **feito** (commit `15ac425`) |
 | **1** | Esqueleto do app: Expo + Router + HTTP + auth/onboarding | ✅ **feito** |
 | **2** | Vertical time/atleta: time → convite → partida → escalação → finalizar → votação → perfil | ✅ **feito** |
-| **3** | Vertical campeonato: criar → times → sorteio → chaveamento/classificação → estatística → premiação | ⬜ |
+| **3** | Vertical campeonato: criar → times → sorteio → chaveamento/classificação → estatística → premiação | ✅ **feito** |
 | **4** | Polimento de demo: estados vazios, skeletons, push, seed | ⬜ |
 
 Objetivo: protótipo apresentável ao cliente cobrindo **as duas verticais**.
@@ -79,6 +79,7 @@ pela mensagem**.
 | GET | `/teams/{id}/members/pending` · POST `.../approve` · `.../reject` | fila de aprovação, staff-only, 409 se não pendente |
 | GET | `/teams/{id}/achievements` | colocações, só o sistema grava |
 | GET | `/teams/{id}/championship-invites` | convites pendentes do time |
+| GET | `/teams/search?q=&sportCode=` | busca time de terceiros pra convidar pra campeonato; `sportCode` filtra opcional |
 
 ### Partidas
 | Método | Rota | Nota |
@@ -106,7 +107,9 @@ pela mensagem**.
 | POST/GET | `/championships/{id}/matches` | |
 | POST | `/championships/{id}/draw` | **1x só**; GROUP_KNOCKOUT exige `groupCount`+`qualifiersPerGroup` |
 | POST | `/championships/{id}/draw-knockout` | fase final pós-grupos (manual) |
-| GET | `/championships/{id}/bracket` · `/standings` · `/leaderboards` | |
+| GET | `/championships/{id}/bracket` | `format = KNOCKOUT` ou `GROUP_KNOCKOUT`; `entries` tem 2 na última rodada se `thirdPlaceMatch=true` (posição 0 = final, 1 = 3º lugar) |
+| GET | `/championships/{id}/standings` | `LEAGUE` (1 tabela) e `GROUP_KNOCKOUT` (1 por grupo); `KNOCKOUT` puro não tem |
+| GET | `/championships/{id}/leaderboards` | top 10 por estatística rankeável, sem paginação |
 | POST/GET | `/championships/{id}/awards` | só depois de `FINISHED` |
 
 ### Outros
@@ -370,6 +373,44 @@ Criar (com `format`, `thirdPlaceMatch`) · convidar time / criar time avulso ·
 inscrever elenco · iniciar · sortear (form por formato) · chaveamento com
 scroll horizontal por rodada · classificação · leaderboards · registrar
 estatística · premiar · conquistas no time e no perfil.
+
+**Feita e verificada.** Diferente da Fase 2, a maior parte do backend de
+campeonato já existia de uma fatia anterior (grupos, mata-mata, disputa de
+3º lugar, estatística, prêmios, conquistas, perfil) — a pesquisa achou só
+**2 lacunas reais** (classificação de liga e busca de time, ver README,
+seção de decisões), bem menos que as 5 da Fase 2.
+
+Verificação combinou dois caminhos: **curl pra montar o cenário completo em
+massa** (registrar 5 usuários, criar 4 times, criar campeonato
+`GROUP_KNOCKOUT` com `thirdPlaceMatch=true`, convidar/aceitar os 4 times,
+inscrever elenco, iniciar, sortear com `groupCount=2`/`qualifiersPerGroup=2`,
+finalizar as 2 partidas de grupo, confirmar que a fase final — semifinais +
+final + disputa de 3º — nasce sozinha via `autoStartKnockoutPhase`, finalizar
+até a final, finalizar o campeonato e conferir `team_achievements`
+calculado certo: 1º/2º/3º/sem colocação) — e **browser pras telas novas**,
+logado como o atleta campeão contra essa mesma API real: lista de
+campeonatos (`(tabs)/championships.tsx`, com botão "Criar campeonato" e
+linhas clicáveis) → overview do campeonato (ações condicionadas a
+`status`/papel do viewer) → chaveamento (`ScrollView` horizontal, confirma
+visualmente rodada 1 com as 2 semifinais, coluna "Final" e seção separada
+"Disputa de 3º lugar" — exatamente o caso de borda de `BracketDto.entries`
+ter 2 elementos na última rodada) → classificação (2 grupos, times e saldo
+corretos) → conquistas do time (🥇 Campeão) → perfil de carreira do atleta
+(estatística de carreira, prêmio e conquista todos aparecendo juntos) →
+formulário de criar campeonato (troca de formato LEAGUE→KNOCKOUT troca
+"Turno e returno" por "Disputa de 3º lugar" ao vivo, confirmando a lógica
+condicional) → busca de time pra convidar (`useTeamSearchQuery`, resultado
+já filtrado pelo esporte do campeonato) → tela de registrar estatística
+(participantes + campos por `StatDefinitionDto` do esporte, pré-populado
+com o valor já salvo).
+
+Único achado: o botão "Convidar" de cada linha da busca de time usa o mesmo
+estado `isPending` da mutation pra todas as linhas — clicar em uma faz as
+outras piscarem "carregando" por um instante, mesmo sem enviar request
+nenhuma por elas. Cosmético (autocorrige assim que a mutation resolve, sem
+efeito nos dados) e seguindo o mesmo padrão já usado em
+`team/[id]/roster.tsx` pra aprovar/rejeitar membro pendente — não é
+regressão desta fatia, não bloqueia.
 
 ### Fase 4 — Demo
 Estados vazios que ensinam o próximo passo · skeletons · push · seed de dados

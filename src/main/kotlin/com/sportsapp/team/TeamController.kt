@@ -32,6 +32,11 @@ class TeamController(
     fun detail(@PathVariable teamId: UUID): TeamDetailDto =
         teamService.detail(teamId, CurrentUser.id())
 
+    /** GET /api/v1/teams/search?q=&sportCode= — acha time de terceiros pra convidar pra campeonato. */
+    @GetMapping("/teams/search")
+    fun search(@RequestParam q: String, @RequestParam(required = false) sportCode: String?): List<TeamSearchResultDto> =
+        teamService.searchTeams(q, sportCode)
+
     /** POST /api/v1/teams/{teamId}/invite-link */
     @PostMapping("/teams/{teamId}/invite-link")
     @ResponseStatus(HttpStatus.CREATED)

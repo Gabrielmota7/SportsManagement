@@ -81,6 +81,9 @@ export default function MatchDetailScreen() {
         {match.status === "FINISHED" ? (
           <Button label={canVote ? "Avaliar partida" : "Ver notas"} onPress={() => router.push(`/match/${id}/votes`)} />
         ) : null}
+        {isInsider && match.status === "FINISHED" ? (
+          <Button label="Registrar estatística" variant="secondary" onPress={() => router.push(`/match/${id}/stats`)} />
+        ) : null}
       </View>
 
       {participants && participants.length > 0 ? (

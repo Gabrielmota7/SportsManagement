@@ -118,12 +118,9 @@ export default function HomeScreen() {
         <Section title="Meus campeonatos">
           {championships.data && championships.data.length > 0 ? (
             championships.data.map((item) => (
-              <Row
-                key={item.championship.id}
-                id={item.championship.id}
-                name={item.championship.name}
-                subtitle={relationLabel(item.relation)}
-              />
+              <Pressable key={item.championship.id} onPress={() => router.push(`/championship/${item.championship.id}`)}>
+                <Row id={item.championship.id} name={item.championship.name} subtitle={relationLabel(item.relation)} />
+              </Pressable>
             ))
           ) : (
             <EmptyState title="Nenhum campeonato ainda" description="Campeonatos que você participa ou administra aparecem aqui." />

@@ -111,3 +111,13 @@ export interface TeamAchievementDto {
   placement: number;
   createdAt: string;
 }
+
+/** Espelha com.sportsapp.team.dto.TeamSearchResultDto. */
+export interface TeamSearchResultDto {
+  id: string;
+  name: string;
+  sportCode: string;
+  logoUrl: string | null;
+  category: string;
+  city: string | null;
+}
